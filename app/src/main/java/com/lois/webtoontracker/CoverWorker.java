@@ -156,9 +156,9 @@ public class CoverWorker extends Worker {
                     // 1. Titre officiel : si le nom vient d'une URL ("the-jobless-guy…") ou n'est que la
                     //    romanisation, on prend le nom anglais (jamais une romanisation à la place d'un slug lisible).
                     String official = SeriesInfo.libraryTitle(info.media);
-                    JSONObject names = info.media.optJSONObject("title");
-                    boolean romanized = names != null && TitleSanity.isRomanization(title,
-                            SeriesInfo.nn(names.optString("romaji", "")), SeriesInfo.nn(names.optString("english", "")));
+                    JSONObject aniTitle = info.media.optJSONObject("title");
+                    boolean romanized = aniTitle != null && TitleSanity.isRomanization(title,
+                            SeriesInfo.nn(aniTitle.optString("romaji", "")), SeriesInfo.nn(aniTitle.optString("english", "")));
                     if (official != null && !official.equalsIgnoreCase(title) && (db.isUrlDerived(title) || romanized)) {
                         official = db.resolveTitle(official);
                         Repair.rename(ctx, title, official, false);
