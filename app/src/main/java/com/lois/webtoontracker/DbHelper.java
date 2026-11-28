@@ -1122,6 +1122,23 @@ public class DbHelper extends SQLiteOpenHelper {
         return title;
     }
 
+    /** Adresses des chapitres lus d'une série, les plus récentes d'abord. */
+    public List<String> readUrls(String title, int limit) {
+        List<String> out = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT url FROM reads WHERE title = ? COLLATE NOCASE AND url IS NOT NULL ORDER BY read_at DESC LIMIT " + limit,
+                new String[]{title})) {
+            while (c.moveToNext()) out.add(c.getString(0));
+        }
+        return out;
+    }
+
+    /** Oublie un alias (ex. un libellé d'interface pris pour un titre, après correction). */
+    public synchronized void removeAlias(String name) {
+        String k = Titles.key(name == null ? "" : name);
+        if (!k.isEmpty()) getWritableDatabase().delete("aliases", "alias_key = ?", new String[]{k});
+    }
+
     /** Le titre vient-il uniquement d'URL (slug) ? Alors on peut le remplacer par le titre officiel. */
     public boolean isUrlDerived(String title) {
         try (Cursor c = getReadableDatabase().rawQuery(

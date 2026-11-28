@@ -1094,6 +1094,7 @@ public class DetailActivity extends AppCompatActivity {
 
     private void showMoreMenu(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add(0, 7, 0, "✏️  Renommer la série");
         menu.getMenu().add(0, 1, 0, "🏷  Modifier les tags");
         menu.getMenu().add(0, 2, 1, "🔗  Fusionner avec une autre série");
         menu.getMenu().add(0, 3, 2, "🖼  Changer la miniature");
@@ -1111,6 +1112,7 @@ public class DetailActivity extends AppCompatActivity {
                     loadInfo(true);
                     break;
                 case 6: confirmDeleteSeries(); break;
+                case 7: showRenameDialog(); break;
             }
             return true;
         });
@@ -1207,6 +1209,60 @@ public class DetailActivity extends AppCompatActivity {
                     if (w == 1) CoverWorker.enqueueIfNeeded(this);
                     WidgetProvider.updateAllAsync(this);
                     bindAll();
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    /** Corriger un nom mal lu (libellé de site, romanisation…). Un nom déjà pris fusionne les deux séries. */
+    private void showRenameDialog() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(title);
+        input.setSelectAllOnFocus(true);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Renommer la série")
+                .setView(box)
+                .setPositiveButton("Renommer", (d, w) -> {
+                    String name = input.getText().toString().replaceAll("\\s+", " ").trim();
+                    if (name.length() < 2 || name.equals(title)) return;
+                    if (TitleSanity.isJunk(name)) {
+                        Toast.makeText(this, "Ce nom ressemble à un bouton de site, pas à un titre", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    String target = db.resolveTitle(name);
+                    if (target.equalsIgnoreCase(title)) target = name;   // même série : simple changement d'écriture
+                    String from = title;
+                    String into = target;
+                    Runnable apply = () -> new Thread(() -> {
+                        Repair.rename(this, from, into, Repair.looksBroken(from));
+                        NoteWriter.write(this);
+                        WidgetProvider.updateAll(this);
+                        CoverWorker.enqueueIfNeeded(this);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            Toast.makeText(this, "Série renommée ✅", Toast.LENGTH_SHORT).show();
+                            getIntent().putExtra(EXTRA_TITLE, into);   // la fiche se recharge sous son nouveau nom
+                            recreate();
+                        });
+                    }).start();
+                    boolean merge = false;
+                    for (DbHelper.Series o : db.getSeries()) {
+                        if (o.title.equalsIgnoreCase(into) && !o.title.equalsIgnoreCase(from)) merge = true;
+                    }
+                    if (!merge) {
+                        apply.run();
+                        return;
+                    }
+                    new MaterialAlertDialogBuilder(this)
+                            .setMessage("« " + into + " » existe déjà : les chapitres de « " + from + " » y seront rangés.")
+                            .setPositiveButton("Fusionner", (d2, w2) -> apply.run())
+                            .setNegativeButton("Annuler", null)
+                            .show();
                 })
                 .setNegativeButton("Annuler", null)
                 .show();

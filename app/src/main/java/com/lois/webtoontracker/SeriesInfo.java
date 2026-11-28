@@ -102,6 +102,20 @@ public final class SeriesInfo {
     }
 
     /** Titre "propre" à afficher : l'anglais officiel, sinon le romanisé. */
+    /**
+     * Nom à donner à une série de la bibliothèque : le titre anglais, sinon un synonyme anglais ; jamais
+     * la romanisation (« Yeokdaegeum Cheonjae Ranker-ui Gwihwan »). @return null si aucun
+     */
+    public static String libraryTitle(JSONObject media) {
+        JSONObject t = media.optJSONObject("title");
+        if (t == null) return null;
+        List<String> syn = new ArrayList<>();
+        JSONArray a = media.optJSONArray("synonyms");
+        if (a != null) for (int i = 0; i < a.length(); i++) syn.add(a.optString(i, ""));
+        return TitleSanity.englishName(nn(t.optString("english", "")), nn(t.optString("romaji", "")), syn);
+    }
+
+    /** Le catalogue (Découvrir) : titre anglais, sinon romanisation. */
     public static String preferredTitle(JSONObject media) {
         JSONObject t = media.optJSONObject("title");
         if (t == null) return null;

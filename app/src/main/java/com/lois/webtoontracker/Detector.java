@@ -22,11 +22,18 @@ public final class Detector {
         public final String text;
         public final int top;
         public final int left;
+        /** Dans la page web (et non dans la barre d'outils, les onglets, les boutons du navigateur). */
+        public final boolean page;
 
         public TextNode(String text, int top, int left) {
+            this(text, top, left, true);
+        }
+
+        public TextNode(String text, int top, int left, boolean page) {
             this.text = text;
             this.top = top;
             this.left = left;
+            this.page = page;
         }
     }
 
@@ -137,8 +144,9 @@ public final class Detector {
         }
         if (r == null && !BROWSERS.contains(pkg)) r = fromScreen(nodes, screenHeight);
         if (r == null && noTitle != null) {
-            // Page de chapitre sans titre dans l'URL : on lit le titre affiché sur la page.
-            Result s = fromScreen(nodes, (int) (screenHeight * 2.4)); // zone élargie (~60 % de l'écran)
+            // Page de chapitre sans titre dans l'URL : on lit le titre affiché DANS la page (jamais les
+            // boutons du navigateur, ex. « Activer/désactiver les boucliers Brave »).
+            Result s = fromScreen(pageNodes(nodes), (int) (screenHeight * 2.4), noTitle.host); // zone élargie (~60 %)
             if (s != null) {
                 r = new Result(s.title, s.chapter, noTitle.host);
                 for (TextNode n : nodes) {
@@ -151,6 +159,13 @@ public final class Detector {
         }
         if (r != null) r.pkg = pkg;
         return r;
+    }
+
+    /** Textes de la page web seulement, si on sait les distinguer de l'interface du navigateur. */
+    static List<TextNode> pageNodes(List<TextNode> nodes) {
+        List<TextNode> page = new ArrayList<>();
+        for (TextNode n : nodes) if (n.page) page.add(n);
+        return page.isEmpty() || page.size() == nodes.size() ? nodes : page;
     }
 
     /** Lien webtoons.com collé par l'utilisateur → base RSS + title_no (ou null). */
@@ -200,7 +215,13 @@ public final class Detector {
 
     /** Détection depuis le texte affiché en haut de l'écran (barre de titre du lecteur). */
     public static Result fromScreen(List<TextNode> nodes, int screenHeight) {
+        return fromScreen(nodes, screenHeight, null);
+    }
+
+    /** @param host site lu (son nom affiché sur la page n'est pas le titre de la série), ou null */
+    public static Result fromScreen(List<TextNode> nodes, int screenHeight, String host) {
         int limit = (int) (screenHeight * 0.25);
+        String siteLabel = TitleSanity.hostLabel(host);
         List<TextNode> top = new ArrayList<>();
         for (TextNode n : nodes) {
             if (n.top >= 0 && n.top < limit && n.text != null && !n.text.trim().isEmpty()) top.add(n);
@@ -218,7 +239,8 @@ public final class Detector {
                 String prefix = n.text.substring(0, m.start())
                         .replaceAll("(?i)[\\s\\-–—:|·•]*(?:saison|season|s)\\s*\\d+[\\s\\-–—:|·•]*$", "")
                         .replaceAll("[\\s\\-–—:|·•]+$", "").trim();
-                if (prefix.length() >= 2 && !isUiWord(prefix) && !EPISODE.matcher(prefix).find()) {
+                if (prefix.length() >= 2 && !isUiWord(prefix) && !EPISODE.matcher(prefix).find()
+                        && !TitleSanity.isJunk(prefix)) {
                     titleFromSameNode = prefix;
                 }
                 break;
@@ -236,6 +258,8 @@ public final class Detector {
                 if (t.matches("(?i)(?:saison|season)\\s*\\d+")) continue;
                 if (t.contains("://") || t.startsWith("www.") || (!t.contains(" ") && t.contains("/"))) continue; // une adresse web
                 if (isUiWord(t) || t.matches("[\\d\\s.,:/%]+")) continue;
+                if (TitleSanity.isJunk(t)) continue;                                   // « Previous chapter », boutons…
+                if (siteLabel != null && Titles.key(t).equals(siteLabel)) continue;   // le nom du site
                 title = t;
                 break;
             }

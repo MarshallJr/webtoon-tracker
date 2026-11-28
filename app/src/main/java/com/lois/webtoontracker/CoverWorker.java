@@ -126,7 +126,7 @@ public class CoverWorker extends Worker {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         int found = 0;
         DbHelper db = DbHelper.get(ctx);
-        found += Repair.run(ctx); // titres incohérents (ex : "2879576") corrigés grâce à l'URL
+        found += Repair.run(ctx, true); // titres incohérents corrigés (adresse, titre de la page, nom anglais)
         // Correspondances complètes (bases + WEBTOON) par passage, les autres au suivant ; moins en données mobiles.
         int resolveBudget = Net.metered(ctx) ? 3 : 8;
         for (DbHelper.Series s : db.getSeries()) {
@@ -153,11 +153,15 @@ public class CoverWorker extends Worker {
                 Thread.sleep(800); // reste poli avec les sites (AniList : ~90 requêtes/min)
 
                 if (info != null) {
-                    // 1. Titre officiel : si le nom vient d'une URL ("the-jobless-guy…"), on prend le vrai nom.
-                    String official = SeriesInfo.preferredTitle(info.media);
-                    if (official != null && !official.equals(title) && db.isUrlDerived(title)) {
-                        db.renameSeries(title, official);
-                        Covers.merge(ctx, title, official);
+                    // 1. Titre officiel : si le nom vient d'une URL ("the-jobless-guy…") ou n'est que la
+                    //    romanisation, on prend le nom anglais (jamais une romanisation à la place d'un slug lisible).
+                    String official = SeriesInfo.libraryTitle(info.media);
+                    JSONObject names = info.media.optJSONObject("title");
+                    boolean romanized = names != null && TitleSanity.isRomanization(title,
+                            SeriesInfo.nn(names.optString("romaji", "")), SeriesInfo.nn(names.optString("english", "")));
+                    if (official != null && !official.equalsIgnoreCase(title) && (db.isUrlDerived(title) || romanized)) {
+                        official = db.resolveTitle(official);
+                        Repair.rename(ctx, title, official, false);
                         title = official;
                         found++;
                     }

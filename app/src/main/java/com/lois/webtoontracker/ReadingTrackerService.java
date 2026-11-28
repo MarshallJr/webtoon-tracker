@@ -193,7 +193,7 @@ public class ReadingTrackerService extends AccessibilityService {
         if (root == null) return;
 
         List<Detector.TextNode> nodes = new ArrayList<>();
-        collect(root, nodes, 0);
+        collect(root, nodes, 0, false);
         int screenH = getResources().getDisplayMetrics().heightPixels;
         Detector.Result r = Detector.detect(pkg, nodes, screenH);
         saveDebug(pkg, nodes, r);
@@ -287,17 +287,23 @@ public class ReadingTrackerService extends AccessibilityService {
         return SystemClock.uptimeMillis();
     }
 
-    private void collect(AccessibilityNodeInfo node, List<Detector.TextNode> out, int depth) {
+    /**
+     * Relève les textes visibles. {@code inWeb} : le nœud est dans le contenu web (sous une WebView),
+     * pas dans la barre d'outils ni les boutons du navigateur.
+     */
+    private void collect(AccessibilityNodeInfo node, List<Detector.TextNode> out, int depth, boolean inWeb) {
         if (node == null || depth > 40 || out.size() >= MAX_NODES) return;
+        CharSequence cls = node.getClassName();
+        boolean web = inWeb || (cls != null && "android.webkit.WebView".contentEquals(cls));
         CharSequence t = node.getText();
         if (t == null || t.length() == 0) t = node.getContentDescription();
         if (t != null && t.length() > 0 && t.length() < 300 && node.isVisibleToUser()) {
             Rect b = new Rect();
             node.getBoundsInScreen(b);
-            out.add(new Detector.TextNode(t.toString(), b.top, b.left));
+            out.add(new Detector.TextNode(t.toString(), b.top, b.left, web));
         }
         for (int i = 0; i < node.getChildCount(); i++) {
-            collect(node.getChild(i), out, depth + 1);
+            collect(node.getChild(i), out, depth + 1, web);
         }
     }
 
@@ -328,6 +334,7 @@ public class ReadingTrackerService extends AccessibilityService {
     }
 
     private void record(Detector.Result r) {
+        if (TitleSanity.isJunk(r.title)) return;   // un libellé d'interface n'est pas une série
         DbHelper db = DbHelper.get(this);
         r.title = db.resolveTitle(r.title);
         // Écran de paiement à la place du chapitre : ce n'est pas une lecture.
@@ -335,7 +342,7 @@ public class ReadingTrackerService extends AccessibilityService {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             if (root != null) {
                 List<Detector.TextNode> nodes = new ArrayList<>();
-                collect(root, nodes, 0);
+                collect(root, nodes, 0, false);
                 String text = Paywall.join(nodes);
                 if (Paywall.textSaysLocked(text)) {
                     checkLock(r, text, root.getPackageName() == null ? null : root.getPackageName().toString());

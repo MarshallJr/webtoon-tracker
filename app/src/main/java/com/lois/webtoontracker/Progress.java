@@ -39,6 +39,17 @@ public final class Progress {
                 .apply();
     }
 
+    /** La position suit la série renommée (sans écraser celle de la série d'arrivée). */
+    public static void move(Context ctx, String from, String into) {
+        String a = key(from), b = key(into);
+        if (a.equals(b)) return;
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String v = p.getString(a, null);
+        SharedPreferences.Editor e = p.edit().remove(a);
+        if (v != null && !p.contains(b)) e.putString(b, v);
+        e.apply();
+    }
+
     public static void save(Context ctx, String title, double chapter, float pct) {
         save(ctx, title, chapter, pct, -1, 0);
     }

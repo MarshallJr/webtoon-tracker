@@ -26,7 +26,7 @@ jobs:
       - name: Tests d'écrans et captures
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest --no-daemon --tests 'com.lois.webtoontracker.UiShots*' || echo "failed" > tests-failed.txt
+          ./gradlew testDebugUnitTest --no-daemon --tests 'com.lois.webtoontracker.*' || echo "failed" > tests-failed.txt
 
       - name: Publier les captures
         if: always()
