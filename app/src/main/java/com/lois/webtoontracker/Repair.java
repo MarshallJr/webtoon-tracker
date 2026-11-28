@@ -48,6 +48,7 @@ public final class Repair {
             boolean junk = looksBroken(s.title);
             if (junk) {
                 target = fromUrls(db, s.title, m);
+                if (target == null) target = fromNeighbours(db, s.title);
                 if (target == null && online) target = fromPages(ctx, db, s.title, m);
             } else {
                 target = betterName(ctx, s.title, m);
@@ -96,6 +97,47 @@ public final class Repair {
             if (h != null && h.title != null && !looksBroken(h.title)) return h.title;
         }
         return null;
+    }
+
+    private static final long NEIGHBOUR_MS = 8L * 3600 * 1000;
+    private static final double NEIGHBOUR_CHAPTERS = 3;
+
+    /**
+     * Faux titre sans adresse exploitable (appli de lecture, page sans nom) : les chapitres lus juste
+     * avant ou après, sur la même source et à quelques chapitres près, appartiennent-ils tous à une seule
+     * vraie série ? Alors c'est elle (« Page 1 of 129 », chapitre 14 → Solo Leveling: Ragnarok, lue au
+     * chapitre 13 sur le même site une heure plus tôt). Plusieurs séries possibles : on ne choisit pas.
+     */
+    static String fromNeighbours(DbHelper db, String junk) {
+        List<DbHelper.Entry> mine = db.getHistory(junk);
+        if (mine.isEmpty()) return null;
+        long first = Long.MAX_VALUE, last = 0;
+        for (DbHelper.Entry e : mine) {
+            first = Math.min(first, e.readAt);
+            last = Math.max(last, e.readAt);
+        }
+        java.util.Set<String> found = new java.util.LinkedHashSet<>();
+        for (DbHelper.Series s : db.getSeries()) {
+            if (s.title.equalsIgnoreCase(junk) || looksBroken(s.title)) continue;
+            if (s.lastReadAt < first - NEIGHBOUR_MS) continue;                 // rien lu à ce moment-là
+            for (DbHelper.Entry o : db.getHistory(s.title)) {
+                if (o.readAt > last + NEIGHBOUR_MS || o.readAt < first - NEIGHBOUR_MS) continue;
+                if (matchesAny(o, mine)) {
+                    found.add(s.title);
+                    break;
+                }
+            }
+        }
+        return found.size() == 1 ? found.iterator().next() : null;
+    }
+
+    private static boolean matchesAny(DbHelper.Entry o, List<DbHelper.Entry> mine) {
+        if (o.source == null) return false;
+        for (DbHelper.Entry e : mine) {
+            if (o.source.equalsIgnoreCase(e.source) && Math.abs(o.readAt - e.readAt) <= NEIGHBOUR_MS
+                    && Math.abs(o.chapter - e.chapter) <= NEIGHBOUR_CHAPTERS) return true;
+        }
+        return false;
     }
 
     private static final Pattern OG_TITLE = Pattern.compile(

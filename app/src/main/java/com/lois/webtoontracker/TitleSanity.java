@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 /**
  * Garde-fous sur les titres de séries (Java pur, testable) :
  *  - un libellé d'interface lu à l'écran n'est pas un titre (« Previous chapter », bouton
- *    « Activer/désactiver les boucliers Brave » du navigateur…) ;
+ *    « Activer/désactiver les boucliers Brave » du navigateur, compteur « Page 1 of 164 »…) ;
  *  - le titre d'une page web (« Read X Chapter 14 - Site ») redonne le nom de la série ;
  *  - un nom romanisé (« Yeokdaegeum Cheonjae Ranker-ui Gwihwan ») cède la place au nom anglais
  *    officiel ou, à défaut, à un nom anglais connu de la même fiche AniList.
@@ -56,11 +56,22 @@ public final class TitleSanity {
                     + "|translate (?:this )?page|^(?:activer|desactiver|afficher|masquer|appuyez|appuyer|touchez|toucher"
                     + "|double[- ]tap|tap to|swipe|balayez)\\b");
 
+    /**
+     * Mots d'un compteur de lecture : « Page 1 of 164 », « Image 3 / 40 », « Chapter 14 - Page 2 »,
+     * « Vol. 2 », « Page 1 sur 20 ». Sans eux et sans les nombres, il ne reste rien d'un titre.
+     */
+    private static final Pattern COUNTER_WORDS = Pattern.compile(
+            "\\b(?:pages?|pg|images?|img|planches?|panels?|slides?|scans?|of|sur|de|du|chapters?|chapitres?|ch"
+                    + "|episodes?|ep|eps|vol|volumes?|tomes?|parts?|parties?|p)\\b");
+
     /** Ce texte, lu à l'écran, est-il un libellé d'interface plutôt qu'un titre de série ? */
     public static boolean isJunk(String title) {
         if (title == null) return true;
         String t = norm(title);
         if (t.replaceAll("[^\\p{L}]", "").length() < 2) return true;
+        if (t.matches(".*\\d.*") && COUNTER_WORDS.matcher(t).replaceAll(" ").replaceAll("[^\\p{L}]", "").length() < 2) {
+            return true;                                                     // « Page 1 of 164 »
+        }
         String bare = t.replaceAll("[\\s.!?:…>»<«]+$", "").replaceAll("^[\\s<«>»]+", "").trim();
         return UI_PHRASES.contains(bare) || NAV.matcher(bare).matches() || CHROME.matcher(bare).find();
     }
