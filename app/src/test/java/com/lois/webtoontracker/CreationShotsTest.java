@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.work.testing.WorkManagerTestInitHelper;
@@ -85,8 +86,14 @@ public class CreationShotsTest {
                 .putExtra(CreationReaderActivity.EXTRA_CHAPTER, ch).putExtra(CreationReaderActivity.EXTRA_PAGE, 2));
         Shots.screen(a, "creations_reader");
         RecyclerView list = a.findViewById(R.id.rdList);
-        list.scrollToPosition(list.getAdapter().getItemCount() - 1);   // fin du chapitre
+        int end = list.getAdapter().getItemCount() - 1;   // fin du chapitre 1, la fin de sa dernière planche au-dessus
+        ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(end,
+                Math.round(140 * a.getResources().getDisplayMetrics().density));
         Shots.idle(800);
         Shots.screen(a, "creations_reader_end");
+        assertTrue("chapitre 2 accroché", list.getAdapter().getItemCount() > end + 1);
+        ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(end + 1, 0);
+        Shots.idle(600);
+        Shots.screen(a, "creations_reader_next");
     }
 }

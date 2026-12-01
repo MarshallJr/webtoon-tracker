@@ -20,6 +20,28 @@
             android:scrollbars="none" />
     </com.lois.webtoontracker.ZoomFrame>
 
+    <!-- Annonce du chapitre où tu viens d'entrer en défilant (les barres sont alors masquées) -->
+    <TextView
+        android:id="@+id/rdChip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginStart="24dp"
+        android:layout_marginTop="16dp"
+        android:layout_marginEnd="24dp"
+        android:background="@drawable/bg_pill_violet"
+        android:elevation="6dp"
+        android:ellipsize="end"
+        android:fontFamily="@font/inter_semibold"
+        android:maxLines="1"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp"
+        android:textColor="@color/text_main"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/rdTop"
         android:layout_width="match_parent"

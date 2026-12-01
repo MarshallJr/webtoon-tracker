@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Entre deux chapitres : nuit violette qui ressort du noir des planches, puis y retourne -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="270" android:startColor="#FF000000" android:centerColor="#FF140E2A"
+        android:centerY="0.45" android:endColor="#FF000000" />
+</shape>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vignette par défaut du chapitre suivant (pas encore de planches) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#FF8B5CF6" android:endColor="#FF1E1040" />
+</shape>

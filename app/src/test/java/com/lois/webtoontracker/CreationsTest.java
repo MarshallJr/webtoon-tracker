@@ -406,4 +406,32 @@ public class CreationsTest {
         assertEquals(item, ((LinearLayoutManager) list2.getLayoutManager()).findFirstVisibleItemPosition());
         again.pause().stop().destroy();
     }
+
+    @Test
+    public void readerChainsIntoTheNextChapter() throws Exception {
+        long s = CreationFixtures.seedSeries(ctx, 3, 2);
+        List<CreationsDb.Chapter> chs = db.chapters(s);
+        Intent open = new Intent(ctx, CreationReaderActivity.class)
+                .putExtra(CreationReaderActivity.EXTRA_CHAPTER, chs.get(0).id).putExtra(CreationReaderActivity.EXTRA_PAGE, 0);
+        ActivityController<CreationReaderActivity> c = Robolectric.buildActivity(CreationReaderActivity.class, open).setup();
+        Shots.idle(400);
+        RecyclerView list = c.get().findViewById(R.id.rdList);
+        LinearLayoutManager lm = (LinearLayoutManager) list.getLayoutManager();
+        assertEquals(4, list.getAdapter().getItemCount());   // 3 planches + fin du chapitre
+
+        lm.scrollToPositionWithOffset(3, 0);   // la fin du chapitre 1 arrive : le chapitre 2 est accroché dessous
+        Shots.idle(400);
+        assertEquals(4 + 3, list.getAdapter().getItemCount());
+        for (int i = 0; i < 50 && !db.chapter(chs.get(0).id).done; i++) Thread.sleep(40);
+        assertTrue("chapitre 1 lu", db.chapter(chs.get(0).id).done);
+
+        lm.scrollToPositionWithOffset(4, 0);   // première planche du chapitre 2
+        Shots.idle(300);
+        assertEquals(chs.get(1).title, ((android.widget.TextView) c.get().findViewById(R.id.rdChapter)).getText().toString());
+        assertEquals("1 / 2", ((android.widget.TextView) c.get().findViewById(R.id.rdPage)).getText().toString());
+        c.pause().stop().destroy();
+        for (int i = 0; i < 50 && db.chapter(chs.get(1).id).readAt == 0; i++) Thread.sleep(40);
+        assertEquals(chs.get(1).id, db.series(s).lastChapter);   // on rouvrira le chapitre 2
+        assertFalse(db.chapter(chs.get(1).id).done);
+    }
 }

@@ -1,52 +1,276 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fin de chapitre dans le lecteur -->
+<!--
+  Entre deux chapitres, comme sur les vrais sites : « Fin du chapitre », où tu en es dans la série,
+  puis la carte du chapitre suivant (vignette, titre, planches). Ses pages suivent juste en dessous,
+  il suffit de continuer à défiler. Au dernier chapitre : « Tu es à jour ».
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/endRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#FF000000"
+    android:background="@drawable/bg_reader_end"
     android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:paddingStart="32dp"
-    android:paddingTop="56dp"
-    android:paddingEnd="32dp"
-    android:paddingBottom="120dp">
+    android:paddingStart="20dp"
+    android:paddingTop="52dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="36dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_end_rule" />
+
+        <TextView
+            android:id="@+id/endKicker"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:fontFamily="@font/inter_bold"
+            android:letterSpacing="0.22"
+            android:text="FIN DU CHAPITRE"
+            android:textColor="@color/primary_bright"
+            android:textSize="11sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_end_rule_end" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/endTitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
         android:fontFamily="@font/inter_display_bold"
         android:gravity="center"
-        android:text="Fin du chapitre"
+        android:maxLines="2"
+        android:ellipsize="end"
         android:textColor="@color/text_main"
         android:textSize="22sp" />
+
+    <!-- Un trait par chapitre de la série, allumés jusqu'à celui-ci -->
+    <LinearLayout
+        android:id="@+id/endDots"
+        android:layout_width="200dp"
+        android:layout_height="4dp"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal" />
 
     <TextView
         android:id="@+id/endSub"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:gravity="center"
         android:textColor="@color/text_soft"
-        android:textSize="14sp" />
+        android:textSize="13sp" />
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/endNext"
-        style="@style/WT.Button"
+    <!-- Chapitre suivant -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/endNextCard"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginTop="22dp"
-        android:text="Chapitre suivant"
-        app:icon="@drawable/ic_play"
-        app:iconGravity="textStart"
-        app:iconSize="18dp" />
+        android:layout_height="wrap_content"
+        android:layout_marginTop="30dp"
+        android:clickable="true"
+        android:focusable="true"
+        app:cardBackgroundColor="#FF13111D"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="0dp"
+        app:rippleColor="#33A78BFA"
+        app:strokeColor="#4DA78BFA"
+        app:strokeWidth="1dp">
+
+        <com.lois.webtoontracker.RatioFrameLayout
+            android:id="@+id/endNextFrame"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <TextView
+                android:id="@+id/endNextAvatar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_end_thumb"
+                android:fontFamily="@font/inter_display_extrabold"
+                android:gravity="center"
+                android:textColor="#55FFFFFF"
+                android:textSize="56sp" />
+
+            <ImageView
+                android:id="@+id/endNextThumb"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_end_scrim" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/endNextBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_new_badge"
+                        android:fontFamily="@font/inter_bold"
+                        android:letterSpacing="0.12"
+                        android:paddingStart="9dp"
+                        android:paddingTop="3dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="3dp"
+                        android:text="À SUIVRE"
+                        android:textColor="#FFFFFF"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        android:id="@+id/endNextTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/inter_display_bold"
+                        android:includeFontPadding="false"
+                        android:maxLines="2"
+                        android:shadowColor="#CC000000"
+                        android:shadowRadius="6"
+                        android:textColor="#FFFFFF"
+                        android:textSize="19sp" />
+
+                    <TextView
+                        android:id="@+id/endNextMeta"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:fontFamily="@font/inter_medium"
+                        android:maxLines="1"
+                        android:textColor="#D9E9E5FF"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_play">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_play" />
+                </FrameLayout>
+            </LinearLayout>
+        </com.lois.webtoontracker.RatioFrameLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- « Continue de défiler » : les pages du chapitre suivant sont juste dessous -->
+    <LinearLayout
+        android:id="@+id/endHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="26dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Continue de défiler"
+            android:textColor="@color/text_faint"
+            android:textSize="12.5sp" />
+
+        <ImageView
+            android:id="@+id/endHintArrow"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginTop="6dp"
+            android:alpha="0.8"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_arrow_down"
+            android:tint="@color/primary_bright" />
+    </LinearLayout>
+
+    <!-- Dernier chapitre -->
+    <LinearLayout
+        android:id="@+id/endCaught"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="30dp"
+        android:background="@drawable/bg_card_stroke"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingStart="20dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="22dp">
+
+        <FrameLayout
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_end_done">
+
+            <ImageView
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_check"
+                android:tint="@color/primary_bright" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/endCaughtTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:fontFamily="@font/inter_display_bold"
+            android:text="Tu es à jour"
+            android:textColor="@color/text_main"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/endCaughtSub"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:text="C'est le dernier chapitre pour l'instant."
+            android:textColor="@color/text_soft"
+            android:textSize="13sp" />
+    </LinearLayout>
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/endBack"
         style="@style/WT.Button.Text"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="4dp"
+        android:layout_width="wrap_content"
+        android:layout_height="44dp"
+        android:layout_marginTop="10dp"
         android:text="Retour à la série" />
 </LinearLayout>
