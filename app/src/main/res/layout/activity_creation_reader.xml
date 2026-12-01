@@ -77,6 +77,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
+                android:gravity="end"
+                android:minWidth="64dp"
                 android:fontFamily="@font/inter_semibold"
                 android:textColor="@color/primary_bright"
                 android:textSize="13sp" />
