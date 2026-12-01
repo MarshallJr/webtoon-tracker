@@ -113,29 +113,44 @@ public class CreationsActivity extends AppCompatActivity {
     private void onZipPicked(Uri uri) {
         if (uri == null) return;
         Context app = getApplicationContext();
-        Toast.makeText(this, "Import en cours…", Toast.LENGTH_SHORT).show();
+        ProgressBox box = ProgressBox.show(this, "Import du ZIP", "Lecture du fichier…");
         new Thread(() -> {
-            long id;
+            CreationZip.Result r = null;
             String error = null;
             try (InputStream in = app.getContentResolver().openInputStream(uri)) {
-                if (in == null) throw new java.io.IOException("fichier illisible");
-                id = CreationZip.importZip(app, in);
+                if (in == null) throw new java.io.IOException("Fichier illisible");
+                r = CreationZip.importZip(app, in, CreationImport.displayName(app, uri), -1,
+                        (done, total) -> runOnUiThread(() -> box.update(done, total)));
             } catch (Exception e) {
-                id = -1;
                 error = e.getMessage();
             }
-            long sid = id;
+            CreationZip.Result res = r;
             String err = error;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
-                if (sid < 0) {
+                box.dismiss();
+                if (res == null) {
                     Toast.makeText(this, err != null ? err : "Import impossible", Toast.LENGTH_LONG).show();
-                } else {
-                    reload();
-                    CreationActivity.open(this, sid);
+                    return;
                 }
+                Toast.makeText(this, importMessage(db, res), Toast.LENGTH_LONG).show();
+                reload();
+                CreationActivity.open(this, res.seriesId);
             });
         }).start();
+    }
+
+    /** « Chapitre ajouté à « Index des Cendres » · 6 planches », ou « « X » créée · … ». */
+    static String importMessage(CreationsDb db, CreationZip.Result r) {
+        CreationsDb.Series s = db.series(r.seriesId);
+        String title = s != null ? s.title : "";
+        String counts = ChapterPagesActivity.plural(r.chapters, "chapitre", "chapitres") + " · "
+                + ChapterPagesActivity.plural(r.pages, "planche", "planches");
+        if (r.appended) {
+            return (r.chapters > 1 ? r.chapters + " chapitres ajoutés" : "Chapitre ajouté") + " à « " + title + " » · "
+                    + ChapterPagesActivity.plural(r.pages, "planche", "planches");
+        }
+        return "« " + title + " » créée · " + counts;
     }
 
     private void resume(CreationsDb.Series s) {

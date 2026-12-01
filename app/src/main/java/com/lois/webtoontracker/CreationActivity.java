@@ -49,6 +49,7 @@ public class CreationActivity extends AppCompatActivity {
     private ItemTouchHelper dragger;
     private ActivityResultLauncher<PickVisualMediaRequest> pickCover;
     private ActivityResultLauncher<String> exportZip;
+    private ActivityResultLauncher<String[]> importZip;
 
     public static void open(Context ctx, long seriesId) {
         ctx.startActivity(new Intent(ctx, CreationActivity.class).putExtra(EXTRA_SERIES, seriesId));
@@ -103,6 +104,7 @@ public class CreationActivity extends AppCompatActivity {
         pickCover = registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), this::onCoverPicked);
         exportZip = registerForActivityResult(new ActivityResultContracts.CreateDocument("application/zip"),
                 this::onExportPicked);
+        importZip = registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onImportPicked);
 
         findViewById(R.id.cBack).setOnClickListener(v -> finish());
         findViewById(R.id.cMore).setOnClickListener(this::showMenu);
@@ -245,8 +247,9 @@ public class CreationActivity extends AppCompatActivity {
         m.getMenu().add(0, 1, 0, "Modifier titre, auteur, résumé");
         m.getMenu().add(0, 2, 1, "Changer la couverture");
         if (series != null && series.hasCover) m.getMenu().add(0, 3, 2, "Retirer la couverture");
-        m.getMenu().add(0, 4, 3, "Exporter en ZIP");
-        m.getMenu().add(0, 5, 4, "Supprimer la série");
+        m.getMenu().add(0, 6, 3, "Importer des chapitres (ZIP)");
+        m.getMenu().add(0, 4, 4, "Exporter en ZIP");
+        m.getMenu().add(0, 5, 5, "Supprimer la série");
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1:
@@ -263,6 +266,10 @@ public class CreationActivity extends AppCompatActivity {
                     break;
                 case 4:
                     exportZip.launch(fileName(series.title) + ".zip");
+                    break;
+                case 6:
+                    importZip.launch(new String[]{"application/zip", "application/x-zip-compressed",
+                            "application/octet-stream"});
                     break;
                 default:
                     confirmDelete();
@@ -335,6 +342,39 @@ public class CreationActivity extends AppCompatActivity {
             }
             String m = msg;
             runOnUiThread(() -> Toast.makeText(app, m, Toast.LENGTH_SHORT).show());
+        }).start();
+    }
+
+    /** ZIP d'images choisi depuis la série : ses chapitres sont ajoutés à celle-ci, quel que soit son nom. */
+    private void onImportPicked(Uri uri) {
+        if (uri == null) return;
+        Context app = getApplicationContext();
+        ProgressBox box = ProgressBox.show(this, "Import du ZIP", "Lecture du fichier…");
+        new Thread(() -> {
+            CreationZip.Result r = null;
+            String error = null;
+            try (InputStream in = app.getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new java.io.IOException("Fichier illisible");
+                r = CreationZip.importZip(app, in, CreationImport.displayName(app, uri), seriesId,
+                        (done, total) -> runOnUiThread(() -> box.update(done, total)));
+            } catch (Exception e) {
+                error = e.getMessage();
+            }
+            CreationZip.Result res = r;
+            String err = error;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                box.dismiss();
+                if (res == null) {
+                    Toast.makeText(this, err != null ? err : "Import impossible", Toast.LENGTH_LONG).show();
+                } else if (res.seriesId != seriesId) {   // c'était un export complet : nouvelle série
+                    Toast.makeText(this, CreationsActivity.importMessage(db, res), Toast.LENGTH_LONG).show();
+                    open(this, res.seriesId);
+                } else {
+                    Toast.makeText(this, CreationsActivity.importMessage(db, res), Toast.LENGTH_LONG).show();
+                    reload();
+                }
+            });
         }).start();
     }
 

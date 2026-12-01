@@ -8,14 +8,12 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -25,7 +23,6 @@ import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.progressindicator.LinearProgressIndicator;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -144,38 +141,16 @@ public class ChapterPagesActivity extends AppCompatActivity {
 
     private void runImport(List<Uri> uris) {
         importing = true;
-        int pad = dp(24);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(pad, pad / 2, pad, 0);
-        TextView label = new TextView(this);
-        label.setTextColor(getColor(R.color.text_soft));
-        label.setText("0 / " + uris.size());
-        LinearProgressIndicator bar = new LinearProgressIndicator(this);
-        bar.setMax(uris.size());
-        bar.setIndicatorColor(getColor(R.color.primary_bright));
-        bar.setTrackCornerRadius(dp(4));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
-        box.addView(label);
-        box.addView(bar, lp);
-        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle("Import des planches")
-                .setView(box)
-                .setCancelable(false)
-                .show();
+        ProgressBox box = ProgressBox.show(this, "Import des planches", "0 / " + uris.size());
         Context app = getApplicationContext();
         new Thread(() -> {
             List<CreationImport.Source> sources = CreationImport.fromUris(app, uris);
-            int ok = CreationImport.importAll(app, chapterId, sources, (done, total) -> runOnUiThread(() -> {
-                label.setText(done + " / " + total);
-                bar.setProgressCompat(done, true);
-            }));
+            int ok = CreationImport.importAll(app, chapterId, sources,
+                    (done, total) -> runOnUiThread(() -> box.update(done, total)));
             runOnUiThread(() -> {
                 importing = false;
                 if (isDestroyed()) return;
-                dialog.dismiss();
+                box.dismiss();
                 int skipped = uris.size() - ok;
                 String msg = plural(ok, "planche ajoutée", "planches ajoutées")
                         + (skipped > 0 ? " · " + plural(skipped, "image illisible ignorée", "images illisibles ignorées") : "");

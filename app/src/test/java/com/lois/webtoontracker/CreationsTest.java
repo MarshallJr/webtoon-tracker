@@ -192,7 +192,10 @@ public class CreationsTest {
 
         ByteArrayOutputStream zip = new ByteArrayOutputStream();
         CreationZip.export(ctx, s, zip);
-        long copy = CreationZip.importZip(ctx, new ByteArrayInputStream(zip.toByteArray()));
+        CreationZip.Result r = CreationZip.importZip(ctx, new ByteArrayInputStream(zip.toByteArray()),
+                "Les Veilleurs du Phare.zip", -1, null);
+        assertFalse(r.appended);
+        long copy = r.seriesId;
 
         assertNotEquals(s, copy);
         CreationsDb.Series a = db.series(s), b = db.series(copy);
@@ -221,21 +224,147 @@ public class CreationsTest {
     }
 
     @Test
-    public void foreignZipIsRefused() throws Exception {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ZipOutputStream z = new ZipOutputStream(bytes)) {
-            z.putNextEntry(new ZipEntry("../../evil.jpg"));
-            z.write(new byte[]{1, 2, 3});
-            z.closeEntry();
-        }
+    public void zipWithoutReadableImagesIsRefused() throws Exception {
+        java.util.Map<String, byte[]> entries = new java.util.LinkedHashMap<>();
+        entries.put("../../evil.jpg", new byte[]{1, 2, 3});   // jamais écrit à ce chemin, et illisible
+        entries.put("notes.txt", "rien".getBytes());
         try {
-            CreationZip.importZip(ctx, new ByteArrayInputStream(bytes.toByteArray()));
-            fail("un ZIP sans creation.json doit être refusé");
+            CreationZip.importZip(ctx, new ByteArrayInputStream(zipOf(entries)), "Archive.zip", -1, null);
+            fail("aucune image lisible : refusé");
         } catch (IOException expected) {
             // attendu
         }
-        assertTrue(db.series().isEmpty());
+        assertTrue(db.series().isEmpty());   // la série créée pour l'occasion est retirée
         assertFalse(new File(ctx.getCacheDir().getParentFile(), "evil.jpg").exists());
+        java.util.Map<String, byte[]> textOnly = new java.util.LinkedHashMap<>();
+        textOnly.put("LISEZ-MOI.txt", "rien".getBytes());
+        try {
+            CreationZip.importZip(ctx, new ByteArrayInputStream(zipOf(textOnly)), "Archive.zip", -1, null);
+            fail("aucune image : refusé");
+        } catch (IOException expected) {
+            assertEquals("Aucune image dans ce fichier", expected.getMessage());
+        }
+    }
+
+    private static byte[] zipOf(java.util.Map<String, byte[]> entries) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream z = new ZipOutputStream(bytes)) {
+            for (java.util.Map.Entry<String, byte[]> e : entries.entrySet()) {
+                z.putNextEntry(new ZipEntry(e.getKey()));
+                z.write(e.getValue());
+                z.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    private byte[] jpeg(int w, int h, int n) throws Exception {
+        return java.nio.file.Files.readAllBytes(CreationFixtures.panel(src, "tmp-" + n + ".jpg", w, h, n).toPath());
+    }
+
+    private byte[] png(int w, int h, int n) throws Exception {
+        Bitmap b = BitmapFactory.decodeFile(CreationFixtures.panel(src, "tmp-" + n + ".jpg", w, h, n).getAbsolutePath());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.PNG, 100, out);
+        b.recycle();
+        return out.toByteArray();
+    }
+
+    /** Le ZIP tel que fourni : six JPEG numérotés + un LISEZ-MOI, dans le désordre. */
+    private byte[] chapterZip(String folder, int count, int first) throws Exception {
+        java.util.Map<String, byte[]> entries = new java.util.LinkedHashMap<>();
+        entries.put(folder + "LISEZ-MOI.txt", "Importer dans l'ordre".getBytes());
+        int[] heights = {1957, 1957, 1496, 1496, 1801, 1801};
+        List<Integer> order = new ArrayList<>();
+        for (int i = 1; i <= count; i++) order.add(i);
+        Collections.shuffle(order, new Random(7));
+        for (int i : order) {
+            entries.put(String.format(java.util.Locale.ROOT, "%schapitre_01_planche_%02d.jpg", folder, i),
+                    jpeg(1080, heights[(i - 1) % heights.length], first + i));
+        }
+        return zipOf(entries);
+    }
+
+    @Test
+    public void plainZipOfImagesBecomesAChapter() throws Exception {
+        int[] last = {0, 0};
+        CreationZip.Result r = CreationZip.importZip(ctx, new ByteArrayInputStream(chapterZip("", 6, 0)),
+                "Index_des_Cendres_Chapitre_01.zip", -1, (done, total) -> {
+                    last[0] = done;
+                    last[1] = total;
+                });
+        assertFalse(r.appended);
+        assertEquals(1, r.chapters);
+        assertEquals(6, r.pages);
+        assertEquals(6, last[0]);
+        assertEquals(6, last[1]);
+        assertEquals("Index des Cendres", db.series(r.seriesId).title);
+        List<CreationsDb.Chapter> chs = db.chapters(r.seriesId);
+        assertEquals(1, chs.size());
+        assertEquals("Chapitre 1", chs.get(0).title);
+        List<CreationsDb.Page> pages = db.pages(chs.get(0).id);
+        int[] heights = {1957, 1957, 1496, 1496, 1801, 1801};
+        for (int i = 0; i < 6; i++) {
+            assertEquals(String.format(java.util.Locale.ROOT, "chapitre_01_planche_%02d.jpg", i + 1), pages.get(i).name);
+            assertEquals(1080, pages.get(i).width);
+            assertArrayEquals(new int[]{heights[i]}, pages.get(i).tiles);
+            Bitmap b = BitmapFactory.decodeFile(CreationsDb.tileFile(ctx, pages.get(i).id, 0).getAbsolutePath());
+            assertTrue("contenu de la planche " + (i + 1), near(b.getPixel(20, 20), CreationFixtures.marker(i + 1)));
+            b.recycle();
+        }
+
+        // Le chapitre 2, zippé depuis un dossier sur Mac : rangé dans la même série.
+        java.util.Map<String, byte[]> second = new java.util.LinkedHashMap<>();
+        second.put("Index_des_Cendres_Chapitre_02/p2.jpg", jpeg(1080, 1600, 12));
+        second.put("Index_des_Cendres_Chapitre_02/p1.jpg", jpeg(1080, 1600, 11));
+        second.put("__MACOSX/Index_des_Cendres_Chapitre_02/._p1.jpg", new byte[]{0, 5, 22, 7});
+        CreationZip.Result r2 = CreationZip.importZip(ctx, new ByteArrayInputStream(zipOf(second)),
+                "Index_des_Cendres_Chapitre_02.zip", -1, null);
+        assertTrue(r2.appended);
+        assertEquals(r.seriesId, r2.seriesId);
+        assertEquals(1, db.series().size());
+        chs = db.chapters(r.seriesId);
+        assertEquals(2, chs.size());
+        assertEquals("Chapitre 2", chs.get(1).title);
+        List<CreationsDb.Page> p2 = db.pages(chs.get(1).id);
+        assertEquals(2, p2.size());
+        assertEquals("p1.jpg", p2.get(0).name);
+    }
+
+    @Test
+    public void zipJoinsAnExistingSeriesWrittenDifferently() throws Exception {
+        long mine = db.addSeries("L’Index des Cendres", "Loïs", "");
+        CreationZip.Result r = CreationZip.importZip(ctx, new ByteArrayInputStream(chapterZip("", 2, 0)),
+                "index_des_cendres_ch01.zip", -1, null);
+        assertTrue(r.appended);
+        assertEquals(mine, r.seriesId);
+        assertEquals("Chapitre 1", db.chapters(mine).get(0).title);
+    }
+
+    @Test
+    public void zipFoldersBecomeChaptersInNaturalOrder() throws Exception {
+        java.util.Map<String, byte[]> entries = new java.util.LinkedHashMap<>();
+        entries.put("Mon webtoon/Chapitre 10/a.jpg", jpeg(900, 1300, 1));
+        entries.put("Mon webtoon/Chapitre 2/b.png", png(1400, 2000, 2));
+        entries.put("Mon webtoon/Chapitre 2/a.jpg", jpeg(900, 1300, 3));
+        CreationZip.Result r = CreationZip.importZip(ctx, new ByteArrayInputStream(zipOf(entries)),
+                "Mon webtoon.zip", -1, null);
+        assertEquals("Mon webtoon", db.series(r.seriesId).title);
+        List<CreationsDb.Chapter> chs = db.chapters(r.seriesId);
+        assertEquals(2, chs.size());
+        assertEquals("Chapitre 2", chs.get(0).title);
+        assertEquals("Chapitre 10", chs.get(1).title);
+        List<CreationsDb.Page> p = db.pages(chs.get(0).id);
+        assertEquals("a.jpg", p.get(0).name);
+        assertEquals("b.png", p.get(1).name);
+        assertEquals(1080, p.get(1).width);                       // PNG de 1400 px ramené à 1080
+        assertArrayEquals(new int[]{1543}, p.get(1).tiles);
+
+        long target = db.addSeries("Autre série", "", "");
+        CreationZip.Result t = CreationZip.importZip(ctx, new ByteArrayInputStream(chapterZip("", 1, 0)),
+                "n'importe quoi.zip", target, null);
+        assertEquals(target, t.seriesId);                         // choisi depuis la série : rangé dedans
+        assertEquals("Chapitre 1", db.chapters(target).get(0).title);
     }
 
     @Test
