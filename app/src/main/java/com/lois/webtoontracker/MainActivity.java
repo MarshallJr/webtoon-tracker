@@ -127,6 +127,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.libAddIcon).setOnClickListener(v -> showAddDialog(null));
         findViewById(R.id.homeStatsLink).setOnClickListener(v -> showPage(PAGE_ACTIVITY));
         findViewById(R.id.libRhythm).setOnClickListener(v -> showPage(PAGE_ACTIVITY));
+        findViewById(R.id.libCreations).setOnClickListener(v -> CreationsActivity.open(this));
         findViewById(R.id.homeSeeAll).setOnClickListener(v -> showPage(PAGE_LIBRARY));
         findViewById(R.id.resumeMore).setOnClickListener(v -> showPage(PAGE_LIBRARY));
         setupHomeDiscovery();
@@ -380,6 +381,16 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         refresh();
+        bindCreationsEntry();
+    }
+
+    /** Carte « Mes créations » de la Bibliothèque : ce que tu as créé, lu sur un fil à part. */
+    private void bindCreationsEntry() {
+        LOADER.execute(() -> {
+            String line = CreationsActivity.summary(this);
+            runOnUiThread(() -> ((TextView) findViewById(R.id.libCreationsSub))
+                    .setText(line != null ? line : "Lis ton propre webtoon"));
+        });
     }
 
     // ------------------------------------------------------------------ Affichage

@@ -10,8 +10,8 @@ android {
         applicationId 'com.lois.webtoontracker'
         minSdk 26
         targetSdk 35
-        versionCode 46
-        versionName '6.3'
+        versionCode 47
+        versionName '6.4'
     }
 
     // Clé de signature FIXE : sans elle, chaque build GitHub avait une clé différente

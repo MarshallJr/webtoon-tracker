@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chapitre : numéro, titre, pages et lecture, accès aux pages, poignée -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="4dp"
+    android:layout_marginBottom="4dp"
+    android:background="@drawable/bg_card_stroke"
+    android:gravity="center_vertical"
+    android:minHeight="72dp"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="10dp">
+
+    <TextView
+        android:id="@+id/chNumber"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/bg_icon_box"
+        android:fontFamily="@font/inter_bold"
+        android:gravity="center"
+        android:textColor="@color/text_main"
+        android:textSize="15sp" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/chTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/inter_semibold"
+            android:maxLines="2"
+            android:textColor="@color/text_main"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/chSub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_soft"
+            android:textSize="12.5sp" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/chPages"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/bg_icon_button"
+        android:contentDescription="Pages du chapitre"
+        android:padding="12dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_grid"
+        android:tint="@color/primary_bright" />
+
+    <ImageView
+        android:id="@+id/chDrag"
+        android:layout_width="40dp"
+        android:layout_height="44dp"
+        android:contentDescription="Déplacer"
+        android:paddingStart="8dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="10dp"
+        android:src="@drawable/ic_drag"
+        android:tint="@color/text_faint" />
+</LinearLayout>

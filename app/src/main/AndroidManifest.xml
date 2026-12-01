@@ -29,6 +29,24 @@
             android:name=".DetailActivity"
             android:exported="false" />
 
+        <!-- Mes créations : tes propres séries, lues dans un lecteur vertical -->
+        <activity
+            android:name=".CreationsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".CreationActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ChapterPagesActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".CreationReaderActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:exported="false" />
+
         <activity
             android:name=".ResumeActivity"
             android:excludeFromRecents="true"

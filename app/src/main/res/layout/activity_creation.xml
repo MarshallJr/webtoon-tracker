@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Une série de Mes créations : couverture, reprise, chapitres (réordonnables), personnages -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/cRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/screen_bg">
+
+    <ImageView
+        android:layout_width="300dp"
+        android:layout_height="480dp"
+        android:layout_gravity="bottom|end"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/detail_smoke" />
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/cScroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/page_padding"
+            android:paddingTop="14dp"
+            android:paddingEnd="@dimen/page_padding"
+            android:paddingBottom="40dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/cBack"
+                    style="@style/HeaderIcon"
+                    android:layout_marginStart="0dp"
+                    android:contentDescription="Retour"
+                    android:src="@drawable/ic_back" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/cMore"
+                    style="@style/HeaderIcon"
+                    android:contentDescription="Options de la série"
+                    android:src="@drawable/ic_more" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:id="@+id/cCoverBox"
+                    android:layout_width="112dp"
+                    android:layout_height="158dp"
+                    android:background="@drawable/bg_resume_thumb_glow"
+                    android:contentDescription="Changer la couverture"
+                    android:padding="1dp">
+
+                    <TextView
+                        android:id="@+id/cAvatar"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_resume_thumb"
+                        android:fontFamily="@font/inter_display_extrabold"
+                        android:gravity="center"
+                        android:textColor="#FFFFFF"
+                        android:textSize="38sp" />
+
+                    <com.google.android.material.imageview.ShapeableImageView
+                        android:id="@+id/cCover"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="centerCrop"
+                        app:shapeAppearanceOverlay="@style/RoundedThumb" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="18dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/cTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/inter_display_extrabold"
+                        android:letterSpacing="-0.02"
+                        android:maxLines="3"
+                        android:ellipsize="end"
+                        android:textColor="@color/text_main"
+                        android:textSize="24sp" />
+
+                    <TextView
+                        android:id="@+id/cAuthor"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textColor="@color/primary_bright"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/cMeta"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:drawableStart="@drawable/ic_book_small"
+                        android:drawablePadding="6dp"
+                        android:textColor="@color/text_soft"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/cSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_card"
+                android:ellipsize="end"
+                android:lineSpacingExtra="3dp"
+                android:maxLines="4"
+                android:padding="14dp"
+                android:textColor="@color/text_soft"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/cRead"
+                style="@style/WT.Button"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="16dp"
+                android:text="Commencer la lecture"
+                app:icon="@drawable/ic_play"
+                app:iconGravity="textStart"
+                app:iconSize="18dp" />
+
+            <!-- Chapitres -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="26dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="Chapitres" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/cAddChapter"
+                    style="@style/WT.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:text="Ajouter"
+                    app:icon="@drawable/ic_add"
+                    app:iconSize="18dp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/cChaptersHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Maintiens la poignée pour changer l'ordre."
+                android:textColor="@color/text_faint"
+                android:textSize="12.5sp" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/cChapters"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:nestedScrollingEnabled="false" />
+
+            <TextView
+                android:id="@+id/cChaptersEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_card"
+                android:gravity="center"
+                android:padding="18dp"
+                android:text="Pas encore de chapitre. Ajoute le premier, puis importe ses planches."
+                android:textColor="@color/text_soft"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <!-- Personnages -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="26dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="Personnages" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/cAddCharacter"
+                    style="@style/WT.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:text="Ajouter"
+                    app:icon="@drawable/ic_add"
+                    app:iconSize="18dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/cCharacters"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/cCharactersEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_card"
+                android:gravity="center"
+                android:padding="18dp"
+                android:text="Garde ici tes fiches de personnages : nom, rôle, notes."
+                android:textColor="@color/text_soft"
+                android:textSize="14sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</FrameLayout>
