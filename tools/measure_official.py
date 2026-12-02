@@ -35,39 +35,27 @@ def get(path, params):
     return {"result": "error", "status": "failed"}
 
 
-def chap_params(ext, empty, extra=None, unavailable=True):
-    p = {"limit": 1, "contentRating[]": RATINGS,
-         "includeExternalUrl": ext, "includeEmptyPages": empty, "includeFuturePublishAt": empty}
-    if unavailable:
-        p["includeUnavailable"] = empty
+def chap_total(extra=None, ratings=RATINGS):
+    p = {"limit": 1, "contentRating[]": ratings}
     if extra:
         p.update(extra)
-    return p
-
-
-UNAV = [True]
-
-
-def chap_total(ext, empty, extra=None):
-    r = get("/chapter", chap_params(ext, empty, extra, UNAV[0]))
-    if r.get("result") == "error" and UNAV[0]:
-        log.append(f"includeUnavailable refusé : {r.get('status')} {r.get('body','')[:120]}")
-        UNAV[0] = False
-        r = get("/chapter", chap_params(ext, empty, extra, False))
+    r = get("/chapter", p)
     if r.get("result") == "error":
-        log.append(f"erreur chapitres {extra}: {r}")
+        log.append(f"erreur chapitres {extra}: {r.get('status')} {r.get('body','')[:160]}")
         return None
     return r.get("total")
 
 
+HOSTED = {"includeExternalUrl": 0, "includeEmptyPages": 0, "includeFuturePublishAt": 0, "includeUnavailable": 0}
+APP_RATINGS = ["safe", "suggestive", "erotica"]
+
+
 out = {"date": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
 
-# 1. Totaux globaux
-A = chap_total(1, 1)          # tout (liens externes + vides)
-B = chap_total(0, 1)          # sans liens externes
-C = chap_total(0, 0)          # hébergés, avec pages, lisibles maintenant
-out["chapters"] = {"all": A, "no_external": B, "hosted_readable": C,
-                   "external_links": (A - B) if A is not None and B is not None else None}
+# 1. Totaux globaux (les filtres include* valent 0 = exclure, 1 = seulement)
+out["chapters"] = {"all": chap_total(), "external_links": chap_total({"includeExternalUrl": 1}),
+                   "unavailable": chap_total({"includeUnavailable": 1}),
+                   "hosted_readable": chap_total(HOSTED)}
 
 # 2. Tous les groupes (tri asc puis desc : l'API plafonne offset+limit à 10 000)
 groups = {}
@@ -82,20 +70,26 @@ def take(r):
 
 
 take(first)
-for order in ("asc", "desc"):
-    off = 0 if order == "desc" else 100
-    while off + 100 <= 10000 and len(groups) < gtotal:
-        r = get("/group", {"limit": 100, "offset": off, "order[createdAt]": order})
-        if r.get("result") == "error":
-            log.append(f"groupes {order} {off}: {r.get('status')}")
-            break
-        before = len(groups)
-        take(r)
-        if not r.get("data"):
-            break
-        if order == "desc" and len(groups) == before:
-            break  # recouvrement complet
-        off += 100
+coverage = []
+for key in ("createdAt", "updatedAt", "name", "followedCount"):
+    for order in ("asc", "desc"):
+        off = 100 if (key, order) == ("createdAt", "asc") else 0
+        stale = 0
+        while off + 100 <= 10000 and len(groups) < gtotal:
+            r = get("/group", {"limit": 100, "offset": off, f"order[{key}]": order})
+            if r.get("result") == "error":
+                log.append(f"groupes {key} {order} {off}: {r.get('status')}")
+                break
+            if not r.get("data"):
+                break
+            before = len(groups)
+            take(r)
+            stale = stale + 1 if len(groups) == before else 0
+            if stale >= 5:
+                break   # cette fenêtre ne rapporte plus rien de neuf
+            off += 100
+        coverage.append(f"{key}/{order}:{len(groups)}")
+out["coverage_steps"] = coverage
 out["groups_seen"] = len(groups)
 
 flags = collections.Counter()
@@ -107,7 +101,7 @@ for g in groups.values():
             flags[k] += 1
     if a.get("official") and a.get("verified"):
         flags["official+verified"] += 1
-    if a.get("official"):
+    if a.get("official") or a.get("verified") or a.get("exLicensed"):
         official.append(g)
 out["group_flags"] = dict(flags)
 
@@ -117,12 +111,16 @@ langs_all = collections.Counter()
 for g in sorted(official, key=lambda g: g["attributes"]["name"].lower())[:300]:
     a = g["attributes"]
     gid = g["id"]
-    tot = chap_total(1, 1, {"groups[]": gid})
-    host = chap_total(0, 0, {"groups[]": gid})
+    ext = chap_total({"groups[]": gid, "includeExternalUrl": 1})
+    host = chap_total(dict(HOSTED, **{"groups[]": gid}))
+    host_app = chap_total(dict(HOSTED, **{"groups[]": gid}), APP_RATINGS)
+    host_safe = chap_total(dict(HOSTED, **{"groups[]": gid}), ["safe", "suggestive"])
     m = get("/manga", {"limit": 1, "group": gid, "contentRating[]": RATINGS})
-    sample = get("/chapter", {"limit": 100, "groups[]": gid, "contentRating[]": RATINGS,
-                               "includeExternalUrl": 0, "includeEmptyPages": 0,
-                               "includes[]": ["manga"], "order[readableAt]": "desc"})
+    sample = get("/chapter", dict(HOSTED, **{"limit": 100, "groups[]": gid, "contentRating[]": RATINGS,
+                                             "includes[]": ["manga"], "order[readableAt]": "desc"}))
+    if not sample.get("data"):
+        sample = get("/chapter", {"limit": 100, "groups[]": gid, "contentRating[]": RATINGS,
+                                  "includes[]": ["manga"], "order[readableAt]": "desc"})
     langs = collections.Counter()
     titles = collections.OrderedDict()
     links = collections.Counter()
@@ -139,19 +137,23 @@ for g in sorted(official, key=lambda g: g["attributes"]["name"].lower())[:300]:
                     for k in (ma.get("links") or {}).keys():
                         links[k] += 1
     langs_all.update(langs)
-    detail.append({"id": gid, "name": a.get("name"), "verified": a.get("verified"),
+    detail.append({"id": gid, "name": a.get("name"), "official": a.get("official"), "verified": a.get("verified"),
                    "exLicensed": a.get("exLicensed"), "inactive": a.get("inactive"),
                    "website": a.get("website"), "focused": a.get("focusedLanguages"),
                    "description": (a.get("description") or "")[:160],
-                   "chapters_all": tot, "chapters_hosted": host, "manga": m.get("total"),
+                   "chapters_external": ext, "chapters_hosted": host, "hosted_app_ratings": host_app,
+                   "hosted_safe": host_safe, "manga": m.get("total"),
                    "sample_langs": dict(langs), "sample_titles": list(titles.values())[:8],
                    "sample_manga_links": dict(links)})
 out["official_groups"] = detail
+off_only = [d for d in detail if d["official"]]
 out["official_sum"] = {
-    "groups": len(official),
-    "chapters_all": sum(d["chapters_all"] or 0 for d in detail),
-    "chapters_hosted": sum(d["chapters_hosted"] or 0 for d in detail),
-    "groups_with_hosted": sum(1 for d in detail if (d["chapters_hosted"] or 0) > 0),
+    "groups": len(off_only),
+    "chapters_external": sum(d["chapters_external"] or 0 for d in off_only),
+    "chapters_hosted": sum(d["chapters_hosted"] or 0 for d in off_only),
+    "hosted_app_ratings": sum(d["hosted_app_ratings"] or 0 for d in off_only),
+    "hosted_safe": sum(d["hosted_safe"] or 0 for d in off_only),
+    "groups_with_hosted": sum(1 for d in off_only if (d["chapters_hosted"] or 0) > 0),
     "sample_langs": dict(langs_all.most_common(15)),
 }
 
@@ -175,15 +177,15 @@ json.dump(out, open("mangadex-official.json", "w"), ensure_ascii=False, indent=1
 L = []
 c = out["chapters"]
 L.append(f"# Mesure MangaDex — {out['date']}")
-L.append(f"Chapitres : tous={c['all']}  liens externes={c['external_links']}  hébergés lisibles={c['hosted_readable']}")
-L.append(f"Groupes : total={gtotal} vus={len(groups)} drapeaux={dict(flags)}")
-s = out["official_sum"]
-L.append(f"Groupes official : {s['groups']}, chapitres={s['chapters_all']}, hébergés lisibles={s['chapters_hosted']}, "
-         f"groupes avec chapitres hébergés={s['groups_with_hosted']}, langues (échantillon)={s['sample_langs']}")
+L.append(f"Chapitres : tous={c['all']}  liens externes={c['external_links']}  retirés/indisponibles={c['unavailable']}  hébergés lisibles={c['hosted_readable']}")
+L.append(f"Groupes : total={gtotal} vus={len(groups)} ({100*len(groups)//max(1,gtotal)} %) étapes={coverage} drapeaux={dict(flags)}")
+s_ = out["official_sum"]
+L.append(f"Groupes official : {s_['groups']}, chapitres externes={s_['chapters_external']}, hébergés lisibles={s_['chapters_hosted']} "
+         f"(hors porno={s_['hosted_app_ratings']}, safe+suggestive={s_['hosted_safe']}), groupes avec hébergés={s_['groups_with_hosted']}")
 for d in sorted(detail, key=lambda d: -(d["chapters_hosted"] or 0)):
-    L.append(f"- {d['name']} | v={d['verified']} ex={d['exLicensed']} inact={d['inactive']} | chap={d['chapters_all']} "
-             f"héb={d['chapters_hosted']} manga={d['manga']} | {d['sample_langs']} | {d['website'] or ''} | "
-             + "; ".join(f"{t['title']} [{t['orig']}]" for t in d['sample_titles'][:4]))
+    L.append(f"- {d['name']} | off={d['official']} v={d['verified']} ex={d['exLicensed']} inact={d['inactive']} | ext={d['chapters_external']} "
+             f"héb={d['chapters_hosted']} app={d['hosted_app_ratings']} safe={d['hosted_safe']} manga={d['manga']} | {d['sample_langs']} | {d['website'] or ''} | "
+             + "; ".join(f"{t['title']} [{t['orig']}] {t['links']}" for t in d['sample_titles'][:4]) + f" | desc: {d['description'][:100]!r}")
 L.append("Formats : " + ", ".join(f"{f['tag']}={f['manga']}" for f in fmt))
 L.append(f"Manga total : {out['manga_total']}  appels={calls[0]}")
 L.extend("LOG " + x for x in log)
