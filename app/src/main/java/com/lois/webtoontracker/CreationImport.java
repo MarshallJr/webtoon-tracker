@@ -90,6 +90,11 @@ public final class CreationImport {
                 int[] tiles = new int[result.length - 1];
                 System.arraycopy(result, 1, tiles, 0, tiles.length);
                 db.completePage(pageId, result[0], tiles);
+                CreationsDb.Page done = new CreationsDb.Page();   // découpage en cases pour la lecture
+                done.id = pageId;
+                done.width = result[0];
+                done.tiles = tiles;
+                CreationLayouts.compute(ctx, done);
                 ok++;
             } catch (Throwable e) {   // OutOfMemoryError compris : on passe à l'image suivante
                 for (int t = 0; CreationsDb.tileFile(ctx, pageId, t).delete(); t++) {

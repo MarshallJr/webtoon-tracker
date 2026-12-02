@@ -18,7 +18,7 @@ import java.util.List;
 public final class CreationsDb extends SQLiteOpenHelper {
 
     private static final String NAME = "creations.db";
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;   // 2 : découpage des planches (pages.layout)
     private static CreationsDb instance;
 
     public static synchronized CreationsDb get(Context ctx) {
@@ -51,7 +51,7 @@ public final class CreationsDb extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE pages(id INTEGER PRIMARY KEY AUTOINCREMENT,"
                 + " chapter_id INTEGER NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,"
                 + " position INTEGER NOT NULL, name TEXT, width INTEGER NOT NULL DEFAULT 0,"
-                + " height INTEGER NOT NULL DEFAULT 0, tiles TEXT NOT NULL DEFAULT '')");
+                + " height INTEGER NOT NULL DEFAULT 0, tiles TEXT NOT NULL DEFAULT '', layout TEXT)");
         db.execSQL("CREATE INDEX chapters_series ON chapters(series_id, position)");
         db.execSQL("CREATE INDEX pages_chapter ON pages(chapter_id, position)");
         db.execSQL("CREATE INDEX characters_series ON characters(series_id, position)");
@@ -59,6 +59,7 @@ public final class CreationsDb extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
+        if (oldV < 2) db.execSQL("ALTER TABLE pages ADD COLUMN layout TEXT");   // recalculé à la première lecture
     }
 
     // ------------------------------------------------------------------ modèles
@@ -87,6 +88,7 @@ public final class CreationsDb extends SQLiteOpenHelper {
         public int position, width, height;
         public String name;
         public int[] tiles = new int[0];   // hauteur de chaque tuile (même largeur pour toutes)
+        public String layout;              // découpage en cases (PanelLayout, JSON), null : pas encore lu
     }
 
     public static final class Person {
@@ -346,8 +348,8 @@ public final class CreationsDb extends SQLiteOpenHelper {
 
     public List<Page> pages(long chapterId) {
         List<Page> out = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT id, chapter_id, position, name, width, height, tiles"
-                + " FROM pages WHERE chapter_id = ? ORDER BY position, id", new String[]{String.valueOf(chapterId)})) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id, chapter_id, position, name, width, height, tiles,"
+                + " layout FROM pages WHERE chapter_id = ? ORDER BY position, id", new String[]{String.valueOf(chapterId)})) {
             while (c.moveToNext()) {
                 Page p = new Page();
                 p.id = c.getLong(0);
@@ -357,6 +359,7 @@ public final class CreationsDb extends SQLiteOpenHelper {
                 p.width = c.getInt(4);
                 p.height = c.getInt(5);
                 p.tiles = parseTiles(c.getString(6));
+                p.layout = c.getString(7);
                 out.add(p);
             }
         }
@@ -403,6 +406,12 @@ public final class CreationsDb extends SQLiteOpenHelper {
         v.put("width", width);
         v.put("height", h);
         v.put("tiles", joinTiles(tiles));
+        getWritableDatabase().update("pages", v, "id = ?", new String[]{String.valueOf(pageId)});
+    }
+
+    public void setLayout(long pageId, String layout) {
+        ContentValues v = new ContentValues();
+        v.put("layout", layout);
         getWritableDatabase().update("pages", v, "id = ?", new String[]{String.valueOf(pageId)});
     }
 

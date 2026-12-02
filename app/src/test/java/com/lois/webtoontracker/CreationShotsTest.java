@@ -41,7 +41,7 @@ public class CreationShotsTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx);
         Shots.preloadFonts(ctx);
         CreationFixtures.freshDb(ctx);
-        series = CreationFixtures.seedSeries(ctx, 12, 3);
+        series = CreationFixtures.seedComic(ctx, 8, 3);   // planches de deux cases, puis cases pleines
         CreationsDb db = CreationsDb.get(ctx);
         long second = db.addSeries("Carnet de croquis", "", "");
         db.addChapter(second, "Chapitre 1");
@@ -86,6 +86,16 @@ public class CreationShotsTest {
                 .putExtra(CreationReaderActivity.EXTRA_CHAPTER, ch).putExtra(CreationReaderActivity.EXTRA_PAGE, 2));
         Shots.screen(a, "creations_reader");
         RecyclerView list = a.findViewById(R.id.rdList);
+        RecyclerView.Adapter<?> ad = list.getAdapter();
+        int gap = -1;   // une transition au milieu de l'écran, entre deux cases
+        for (int i = 4; i < ad.getItemCount() && gap < 0; i++) {
+            if (ad.getItemViewType(i) == CreationReaderActivity.GAP) gap = i;
+        }
+        assertTrue("transitions entre les cases", gap > 0);
+        ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(gap - 1,
+                -Math.round(260 * a.getResources().getDisplayMetrics().density));
+        Shots.idle(900);
+        Shots.screen(a, "creations_reader_gap");
         int end = list.getAdapter().getItemCount() - 1;   // fin du chapitre 1, la fin de sa dernière planche au-dessus
         ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(end,
                 Math.round(140 * a.getResources().getDisplayMetrics().density));

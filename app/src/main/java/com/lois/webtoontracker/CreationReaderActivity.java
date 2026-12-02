@@ -4,6 +4,15 @@ import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -29,45 +38,64 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Lecteur vertical de « Mes créations » : les tuiles de chaque planche s'enchaînent sans marge, en plein
- * écran. Les images sont décodées en arrière-plan un écran à l'avance (au-dessus) et deux écrans en
- * dessous, et la position est retenue au pixel près.
+ * Lecteur vertical de « Mes créations », plein écran. Les images sont décodées en arrière-plan un écran à
+ * l'avance (au-dessus) et deux écrans en dessous, et la position est retenue au pixel près.
  *
- * <p>Lecture continue, comme sur les sites de webtoons : à la fin d'un chapitre, une carte « Fin du
- * chapitre » montre où tu en es dans la série et présente le suivant (vignette, titre, planches), puis
- * ses pages suivent directement. Le chapitre est noté lu dès que sa fin apparaît, la barre du haut et le
- * compteur suivent le chapitre affiché, et une pastille annonce chaque nouveau chapitre.
+ * <p>Rythme aéré (par défaut) : comme sur les grands webtoons, les cases ne s'empilent plus. Chaque planche
+ * est découpée à ses gouttières ({@link PanelLayout}) et une transition s'intercale entre deux cases : la
+ * case du dessus se prolonge en reflet flou, ses couleurs s'éteignent dans la nuit, quelques cendres de sa
+ * teinte dérivent, puis la case suivante en émerge. Plus long quand la scène change. Une case coupée entre
+ * deux planches (bulle, dessin continu) reste d'un seul tenant. Rythme serré : les planches telles
+ * qu'importées.
+ *
+ * <p>Lecture continue : à la fin d'un chapitre, une carte « Fin du chapitre » montre où tu en es dans la
+ * série et présente le suivant, puis ses pages suivent directement. Le chapitre est noté lu dès que sa fin
+ * apparaît, la barre du haut et le compteur suivent le chapitre affiché, et une pastille annonce chaque
+ * nouveau chapitre.
  */
 public class CreationReaderActivity extends AppCompatActivity {
 
     static final String EXTRA_CHAPTER = "chapter";
     static final String EXTRA_PAGE = "page";   // -1 : reprendre où tu t'étais arrêté
+    static final String PREFS = "creations_reader";
+    static final String PREF_AIRY = "airy";
 
-    /** On ajoute le chapitre suivant quand il ne reste plus que ce nombre de tuiles avant la fin. */
+    /** On ajoute le chapitre suivant quand il ne reste plus que ce nombre de cases avant la fin. */
     private static final int APPEND_AHEAD = 3;
     /** Au-delà, chaque trait de la barre de progression couvre plusieurs chapitres. */
     private static final int MAX_DOTS = 24;
+    /** Transition entre deux cases d'une même planche, puis entre deux planches (en largeurs d'écran). */
+    private static final float GAP_INNER = 0.30f, GAP_INNER_MORE = 0.35f;
+    private static final float GAP_SCENE = 0.48f, GAP_SCENE_MORE = 0.40f;
 
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+
+    static final int TILE = 0, END = 1, GAP = 2;
 
     private CreationsDb db;
     private CreationsDb.Series series;
     private List<CreationsDb.Chapter> all = new ArrayList<>();   // chapitres de la série, dans l'ordre
     private final List<Item> items = new ArrayList<>();
     private final List<Seg> segs = new ArrayList<>();          // chapitres présents dans la liste
+    private final Set<Long> preparing = new HashSet<>();        // découpages en cours de calcul
     private Seg current;                                        // chapitre en haut de l'écran
     private RecyclerView list;
     private LinearLayoutManager lm;
     private ZoomFrame zoom;
     private View top, bottom;
-    private TextView chip;
+    private TextView chip, rhythm;
     private boolean barsShown = true;
     private boolean appendQueued;
+    private boolean airy = true;
     private final Runnable hideChip = this::hideChip;
     private final Adapter adapter = new Adapter();
 
@@ -76,13 +104,15 @@ public class CreationReaderActivity extends AppCompatActivity {
                 .putExtra(EXTRA_PAGE, page));
     }
 
-    /** Un chapitre dans la liste : ses tuiles, puis sa carte de fin. */
+    /** Un chapitre dans la liste : ses cases (et transitions), puis sa carte de fin. */
     static final class Seg {
         final CreationsDb.Chapter ch;
         final int index;      // place dans la série (0 = premier)
-        int start;            // position de sa première tuile dans la liste
-        int tiles, pages;
-        float[] cum;          // hauteurs cumulées des tuiles, en largeurs d'écran
+        int start;            // position de sa première case dans la liste
+        int tiles;            // nombre de cases et transitions avant la carte de fin
+        int tileCount;        // nombre de tuiles d'image
+        int pages;
+        float[] cum;          // hauteurs cumulées des cases, en largeurs d'écran
         boolean finished;     // déjà noté lu pendant cette lecture
         boolean nextResolved;
         CreationsDb.Chapter next;
@@ -99,18 +129,37 @@ public class CreationReaderActivity extends AppCompatActivity {
         }
     }
 
-    /** Une case de la liste : une tuile d'image, ou la carte de fin d'un chapitre (file == null). */
+    /** Une case de la liste : un morceau de tuile, une transition entre deux morceaux, ou une carte de fin. */
     static final class Item {
         final Seg seg;
-        final File file;
-        final int width, height, page;
+        final int kind;
+        final File file;          // tuile (TILE)
+        final int width, height;  // tuile entière, en px
+        final int page, tile;     // planche et tuile (dans le chapitre) ; pour une transition, celles du dessus
+        float srcTop, srcBottom;  // partie de la tuile montrée
+        PanelLayout.Cut cutTop, cutBottom;   // gouttières qui bordent le morceau (null : bord droit)
+        // transition
+        float ratio;
+        Item from, to;
+        PanelLayout.Slice above, below;
 
-        Item(Seg seg, File file, int width, int height, int page) {
+        Item(Seg seg, int kind, File file, int width, int height, int page, int tile) {
             this.seg = seg;
+            this.kind = kind;
             this.file = file;
             this.width = width;
             this.height = height;
             this.page = page;
+            this.tile = tile;
+        }
+
+        float ratio() {
+            if (kind == GAP) return ratio;
+            return (srcBottom - srcTop) / Math.max(1f, width);
+        }
+
+        boolean sliced() {
+            return cutTop != null || cutBottom != null || srcTop > 0 || srcBottom < height;
         }
     }
 
@@ -119,11 +168,13 @@ public class CreationReaderActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_creation_reader);
         db = CreationsDb.get(this);
+        airy = prefs().getBoolean(PREF_AIRY, true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         top = findViewById(R.id.rdTop);
         bottom = findViewById(R.id.rdBottom);
         chip = findViewById(R.id.rdChip);
+        rhythm = findViewById(R.id.rdRhythm);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.rdRoot), (v, insets) -> {
             Insets b = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars());
             top.setPadding(b.left, b.top, b.right, 0);
@@ -156,6 +207,10 @@ public class CreationReaderActivity extends AppCompatActivity {
                 updateCounter();
                 markFinished();
                 queueAppend();
+                for (int i = 0; i < rv.getChildCount(); i++) {   // les cendres dérivent avec le défilement
+                    View c = rv.getChildAt(i);
+                    if (c instanceof GapView) c.invalidate();
+                }
                 if (dy > 12 && barsShown) showBars(false);   // on lit : les barres s'effacent
             }
 
@@ -170,6 +225,8 @@ public class CreationReaderActivity extends AppCompatActivity {
         findViewById(R.id.rdNext).setOnClickListener(v -> {
             if (current != null) goNext(current, false);
         });
+        rhythm.setOnClickListener(v -> toggleRhythm());
+        bindRhythm();
         Anim.pressAll(findViewById(R.id.rdRoot));
 
         long id = getIntent().getLongExtra(EXTRA_CHAPTER, -1);
@@ -178,7 +235,11 @@ public class CreationReaderActivity extends AppCompatActivity {
             id = savedInstanceState.getLong(EXTRA_CHAPTER, id);
             page = -1;
         }
-        if (!load(id, page)) finish();
+        if (!load(id, page, null)) finish();
+    }
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE);
     }
 
     @Override
@@ -201,10 +262,37 @@ public class CreationReaderActivity extends AppCompatActivity {
 
     // ------------------------------------------------------------------ chargement
 
-    /** Ouvre un chapitre seul ; page ≥ 0 : depuis cette planche, -1 : là où tu t'étais arrêté. */
-    private boolean load(long chapterId, int page) {
+    /**
+     * Ouvre un chapitre seul ; page ≥ 0 : depuis cette planche, -1 : là où tu t'étais arrêté ; anchor
+     * ({tuile, ligne}) : exactement à cet endroit. En rythme aéré, le découpage des planches qui n'ont
+     * pas encore été lues est calculé d'abord, en arrière-plan.
+     */
+    private boolean load(long chapterId, int page, int[] anchor) {
         CreationsDb.Chapter ch = db.chapter(chapterId);
         if (ch == null) return false;
+        if (airy && !CreationLayouts.ready(db.pages(ch.id))) {
+            showStatus("Préparation du chapitre…");
+            Context app = getApplicationContext();
+            IO.execute(() -> {
+                CreationLayouts.ensure(app, chapterId);
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    hideChip();
+                    loadNow(chapterId, page, anchor);
+                });
+            });
+            return true;
+        }
+        loadNow(chapterId, page, anchor);
+        return true;
+    }
+
+    private void loadNow(long chapterId, int page, int[] anchor) {
+        CreationsDb.Chapter ch = db.chapter(chapterId);
+        if (ch == null) {
+            finish();
+            return;
+        }
         series = db.series(ch.seriesId);
         all = db.chapters(ch.seriesId);
         items.clear();
@@ -213,25 +301,25 @@ public class CreationReaderActivity extends AppCompatActivity {
         Seg s = appendSeg(ch);
         adapter.notifyDataSetChanged();
         zoom.reset();
-        hideChip();
         setCurrent(s, false);
 
-        int first = s.start;
-        if (page >= 0) {
+        if (s.tileCount == 0) {
+            Toast.makeText(this, "Ce chapitre n'a pas encore de planches", Toast.LENGTH_SHORT).show();
+            lm.scrollToPosition(0);
+        } else if (anchor != null) {
+            scrollTo(s, anchor[0], anchor[1]);
+        } else if (page >= 0) {
+            int first = s.start;
             for (int i = s.start; i < s.end(); i++) {
-                if (items.get(i).page >= page) {
+                if (items.get(i).kind == TILE && items.get(i).page >= page) {
                     first = i;
                     break;
                 }
             }
-        }
-        if (s.tiles == 0) {
-            Toast.makeText(this, "Ce chapitre n'a pas encore de planches", Toast.LENGTH_SHORT).show();
-            lm.scrollToPosition(0);
-        } else if (page >= 0) {
             lm.scrollToPositionWithOffset(first, 0);
         } else if (ch.started()) {
-            lm.scrollToPositionWithOffset(Math.min(ch.readItem, s.tiles - 1), ch.readOffset);
+            int tile = Math.min(ch.readItem, s.tileCount - 1);
+            scrollTo(s, tile, savedLine(s, tile, ch.readOffset));
         } else {
             lm.scrollToPosition(0);
         }
@@ -239,31 +327,119 @@ public class CreationReaderActivity extends AppCompatActivity {
             updateCounter();
             queueAppend();
         });
-        return true;
+        if (airy && s.index + 1 < all.size()) prepare(all.get(s.index + 1).id);   // le suivant, d'avance
     }
 
-    /** Ajoute un chapitre au bout de la liste (ses tuiles + sa carte de fin), sans prévenir l'adaptateur. */
+    /**
+     * Ligne de la tuile enregistrée. Positive : en px de la tuile. Négative : ancienne sauvegarde (décalage
+     * à l'écran, avant le découpage en cases), convertie avec la largeur de l'écran.
+     */
+    private int savedLine(Seg s, int tile, int offset) {
+        if (offset >= 0) return offset;
+        for (int i = s.start; i < s.end(); i++) {
+            Item it = items.get(i);
+            if (it.kind == TILE && it.tile == tile) return Math.round(-offset * it.width / (float) listWidth());
+        }
+        return 0;
+    }
+
+    /** Fait défiler jusqu'à la ligne y de la tuile, quel que soit le découpage en cases. */
+    private void scrollTo(Seg s, int tile, int y) {
+        int pos = -1, offset = 0;
+        for (int i = s.start; i < s.end(); i++) {
+            Item it = items.get(i);
+            if (it.kind != TILE || it.tile < tile) continue;
+            if (it.tile > tile) {   // ligne au-delà de la tuile : début de la suivante
+                if (pos < 0) pos = i;
+                break;
+            }
+            pos = i;
+            offset = -Math.round(Math.max(0, y - it.srcTop) * listWidth() / (float) it.width);
+            if (y < it.srcBottom) break;
+            offset = -Math.round((it.srcBottom - it.srcTop) * listWidth() / (float) it.width);   // fin du morceau
+        }
+        lm.scrollToPositionWithOffset(Math.max(s.start, pos), offset);
+    }
+
+    /** {tuile, ligne de la tuile} au sommet de l'écran : survit à un changement de rythme. */
+    private int[] anchorAt(int pos, int viewTop) {
+        Item it = items.get(Math.min(pos, items.size() - 1));
+        if (it.kind == GAP) it = it.from;
+        if (it.kind == END) {
+            Seg s = it.seg;
+            for (int i = s.end() - 1; i >= s.start; i--) {
+                Item t = items.get(i);
+                if (t.kind == TILE) return new int[]{t.tile, Math.round(t.srcBottom)};
+            }
+            return new int[]{0, 0};
+        }
+        float line = it.srcTop + Math.max(0, -viewTop) * it.width / (float) listWidth();
+        return new int[]{it.tile, Math.round(Math.min(line, it.srcBottom))};
+    }
+
+    private int listWidth() {
+        int w = list.getWidth();
+        return w > 0 ? w : getResources().getDisplayMetrics().widthPixels;
+    }
+
+    /** Ajoute un chapitre au bout de la liste (ses cases + sa carte de fin), sans prévenir l'adaptateur. */
     private Seg appendSeg(CreationsDb.Chapter ch) {
         Seg s = new Seg(ch, indexOf(ch.id));
         s.start = items.size();
         List<CreationsDb.Page> pages = db.pages(ch.id);
-        int n = 0;
-        for (CreationsDb.Page p : pages) n += p.tiles.length;
-        s.cum = new float[n + 1];
+        Item prev = null;
+        PanelLayout.Tile prevTile = null;
+        PanelLayout.Slice prevSlice = null;
         int k = 0;
         for (int i = 0; i < pages.size(); i++) {
             CreationsDb.Page p = pages.get(i);
+            List<PanelLayout.Tile> layout = airy ? CreationLayouts.of(p) : null;
             for (int t = 0; t < p.tiles.length; t++) {
-                items.add(new Item(s, CreationsDb.tileFile(this, p.id, t), p.width, p.tiles[t], i));
-                s.cum[k + 1] = s.cum[k] + p.tiles[t] / (float) Math.max(1, p.width);
+                File f = CreationsDb.tileFile(this, p.id, t);
+                PanelLayout.Tile lay = layout != null ? layout.get(t) : null;
+                List<PanelLayout.Cut> cuts = lay != null ? lay.cuts : Collections.emptyList();
+                for (int si = 0; si <= cuts.size(); si++) {
+                    PanelLayout.Cut above = si == 0 ? null : cuts.get(si - 1);
+                    PanelLayout.Cut below = si == cuts.size() ? null : cuts.get(si);
+                    PanelLayout.Slice info = lay != null ? lay.slices.get(si) : null;
+                    if (prev != null && lay != null) {
+                        boolean inner = si > 0;
+                        if (inner || PanelLayout.transitionBetween(prevTile, lay)) {
+                            items.add(gap(s, prev, prevSlice, info, inner));
+                        }
+                    }
+                    Item it = new Item(s, TILE, f, p.width, p.tiles[t], i, k);
+                    it.srcTop = above != null ? Math.max(0, above.min(p.width)) : 0;
+                    it.srcBottom = below != null ? Math.min(p.tiles[t], below.max(p.width)) : p.tiles[t];
+                    it.cutTop = above;
+                    it.cutBottom = below;
+                    items.add(it);
+                    prev = it;
+                    prevSlice = info;
+                }
+                prevTile = lay;
                 k++;
             }
         }
-        s.tiles = n;
+        s.tiles = items.size() - s.start;
+        s.tileCount = k;
         s.pages = pages.size();
-        items.add(new Item(s, null, 0, 0, -1));
+        s.cum = new float[s.tiles + 1];
+        for (int j = 0; j < s.tiles; j++) s.cum[j + 1] = s.cum[j] + items.get(s.start + j).ratio();
+        items.add(new Item(s, END, null, 0, 0, -1, -1));
         segs.add(s);
         return s;
+    }
+
+    /** Transition sous une case : plus longue entre deux planches, et quand l'ambiance change. */
+    private Item gap(Seg s, Item from, PanelLayout.Slice above, PanelLayout.Slice below, boolean inner) {
+        Item g = new Item(s, GAP, null, from.width, 0, from.page, from.tile);
+        float change = PanelLayout.change(above, below);
+        g.ratio = inner ? GAP_INNER + GAP_INNER_MORE * change : GAP_SCENE + GAP_SCENE_MORE * change;
+        g.from = from;
+        g.above = above;
+        g.below = below;
+        return g;
     }
 
     private int indexOf(long chapterId) {
@@ -286,6 +462,20 @@ public class CreationReaderActivity extends AppCompatActivity {
         if (!files.isEmpty()) s.nextThumb = files.get(Math.min(files.size() - 1, files.size() / 4));
     }
 
+    /** Découpage d'un chapitre calculé en arrière-plan, puis on revérifie s'il faut l'accrocher. */
+    private void prepare(long chapterId) {
+        if (!airy || preparing.contains(chapterId) || CreationLayouts.ready(db.pages(chapterId))) return;
+        preparing.add(chapterId);
+        Context app = getApplicationContext();
+        IO.execute(() -> {
+            CreationLayouts.ensure(app, chapterId);
+            runOnUiThread(() -> {
+                preparing.remove(chapterId);
+                if (!isDestroyed()) queueAppend();
+            });
+        });
+    }
+
     /** Quand la fin du dernier chapitre chargé approche, on accroche le suivant juste dessous. */
     private void queueAppend() {
         if (appendQueued) return;
@@ -304,14 +494,44 @@ public class CreationReaderActivity extends AppCompatActivity {
         appendAfter(last);
     }
 
-    /** Ajoute le chapitre qui suit {@code s} s'il existe ; null au bout de la série. */
+    /** Ajoute le chapitre qui suit {@code s} s'il existe ; null au bout de la série ou s'il se prépare. */
     private Seg appendAfter(Seg s) {
         resolveNext(s);
         if (s.next == null) return null;
+        if (airy && !CreationLayouts.ready(db.pages(s.next.id))) {
+            prepare(s.next.id);
+            return null;
+        }
         int from = items.size();
         Seg n = appendSeg(s.next);
         adapter.notifyItemRangeInserted(from, items.size() - from);
         return n;
+    }
+
+    // ------------------------------------------------------------------ rythme
+
+    private void bindRhythm() {
+        rhythm.setText(airy ? "Rythme aéré" : "Rythme serré");
+        rhythm.setContentDescription(airy ? "Rythme aéré : touche pour serrer les planches"
+                : "Rythme serré : touche pour aérer les cases");
+    }
+
+    /** Aéré ↔ serré, sans perdre la ligne que tu lisais. */
+    private void toggleRhythm() {
+        int[] anchor = null;
+        int pos = lm.findFirstVisibleItemPosition();
+        if (pos != RecyclerView.NO_POSITION && !items.isEmpty()) {
+            View v = lm.findViewByPosition(pos);
+            anchor = anchorAt(pos, v != null ? v.getTop() : 0);
+        }
+        long chapterId = current != null ? current.ch.id : getIntent().getLongExtra(EXTRA_CHAPTER, -1);
+        saveProgress();
+        airy = !airy;
+        prefs().edit().putBoolean(PREF_AIRY, airy).apply();
+        bindRhythm();
+        load(chapterId, -1, anchor != null ? anchor : new int[]{0, 0});
+        Toast.makeText(this, airy ? "Cases aérées, avec transitions" : "Planches serrées, telles qu'importées",
+                Toast.LENGTH_SHORT).show();
     }
 
     // ------------------------------------------------------------------ navigation
@@ -323,7 +543,7 @@ public class CreationReaderActivity extends AppCompatActivity {
             jump(segs.get(i - 1).start, false);
         } else if (current.index > 0 && current.index - 1 < all.size()) {
             saveProgress();
-            load(all.get(current.index - 1).id, 0);
+            load(all.get(current.index - 1).id, 0, null);
             showBars(true);
         }
     }
@@ -367,7 +587,7 @@ public class CreationReaderActivity extends AppCompatActivity {
         findViewById(R.id.rdNext).setEnabled(hasNext);
         findViewById(R.id.rdPrev).setAlpha(hasPrev ? 1f : 0.35f);
         findViewById(R.id.rdNext).setAlpha(hasNext ? 1f : 0.35f);
-        if (announce && !barsShown) showChip(s);
+        if (announce && !barsShown) showChip(s.ch.title, true);
     }
 
     private void updateCounter() {
@@ -387,7 +607,7 @@ public class CreationReaderActivity extends AppCompatActivity {
             bar.setScaleX(0f);
             return;
         }
-        if (it.file == null) {   // la carte de fin est en haut : chapitre terminé
+        if (it.kind == END) {   // la carte de fin est en haut : chapitre terminé
             label.setText(s.pages + " / " + s.pages);
             bar.setScaleX(1f);
             return;
@@ -400,9 +620,9 @@ public class CreationReaderActivity extends AppCompatActivity {
         bar.setScaleX(total <= 0 ? 1f : Math.max(0f, Math.min(1f, done / total)));
     }
 
-    private void showChip(Seg s) {
+    private void showChip(String text, boolean autoHide) {
         chip.removeCallbacks(hideChip);
-        chip.setText(s.ch.title);
+        chip.setText(text);
         chip.setVisibility(View.VISIBLE);
         if (Anim.on()) {
             chip.animate().cancel();
@@ -413,7 +633,12 @@ public class CreationReaderActivity extends AppCompatActivity {
             chip.setAlpha(1f);
             chip.setTranslationY(0f);
         }
-        chip.postDelayed(hideChip, 2200);
+        if (autoHide) chip.postDelayed(hideChip, 2200);
+    }
+
+    /** Message qui reste affiché (préparation du chapitre), même barres visibles. */
+    private void showStatus(String text) {
+        showChip(text, false);
     }
 
     private void hideChip() {
@@ -436,37 +661,36 @@ public class CreationReaderActivity extends AppCompatActivity {
         int lastVisible = lm.findLastVisibleItemPosition();
         if (lastVisible == RecyclerView.NO_POSITION) return;
         for (Seg s : segs) {
-            if (s.finished || s.tiles == 0 || lastVisible < s.end()) continue;
+            if (s.finished || s.tileCount == 0 || lastVisible < s.end()) continue;
             s.finished = true;
             long id = s.ch.id;
-            int item = s.tiles - 1;
-            IO.execute(() -> db.saveProgress(id, item, 0, true));
+            int tile = s.tileCount - 1;
+            IO.execute(() -> db.saveProgress(id, tile, 0, true));
         }
     }
 
-    /** Première case visible et son décalage, dans son chapitre ; le chapitre est lu quand sa fin apparaît. */
+    /**
+     * Où tu en es dans le chapitre affiché : la tuile au sommet de l'écran et la ligne de cette tuile (en px
+     * de la tuile, donc valable quel que soit le rythme) ; le chapitre est lu quand sa fin apparaît.
+     */
     private void saveProgress() {
         if (current == null || lm == null || items.isEmpty()) return;
         int pos = lm.findFirstVisibleItemPosition();
         if (pos == RecyclerView.NO_POSITION) return;
         pos = Math.min(pos, items.size() - 1);
         Seg s = items.get(pos).seg;
+        if (s.tileCount == 0) return;
         View v = lm.findViewByPosition(pos);
-        int offset = v != null ? v.getTop() : 0;
-        boolean done = s.tiles == 0 || lm.findLastVisibleItemPosition() >= s.end();
-        int local = pos - s.start;
-        if (local >= s.tiles) {   // la fin du chapitre est en haut de l'écran
-            local = Math.max(0, s.tiles - 1);
-            offset = 0;
-        }
+        int[] a = anchorAt(pos, v != null ? v.getTop() : 0);
+        boolean done = lm.findLastVisibleItemPosition() >= s.end();
         long id = s.ch.id;
-        int item = local, off = offset;
-        IO.execute(() -> db.saveProgress(id, item, off, done));
+        int tile = a[0], line = Math.max(0, a[1]);
+        IO.execute(() -> db.saveProgress(id, tile, line, done));
     }
 
     private void showBars(boolean show) {
         barsShown = show;
-        if (show) hideChip();   // la barre du haut affiche déjà le chapitre
+        if (show && preparing.isEmpty()) hideChip();   // la barre du haut affiche déjà le chapitre
         WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         if (show) {
@@ -500,7 +724,7 @@ public class CreationReaderActivity extends AppCompatActivity {
         LinearLayout dots = v.findViewById(R.id.endDots);
         int total = Math.max(all.size(), s.index + 1);
         title.setText(s.ch.title);
-        sub.setText(s.tiles == 0 ? "Pas encore de planches : ajoute-les depuis la liste des pages."
+        sub.setText(s.tileCount == 0 ? "Pas encore de planches : ajoute-les depuis la liste des pages."
                 : "Chapitre " + (s.index + 1) + " sur " + total);
         bindDots(dots, s.index, total);
 
@@ -522,7 +746,7 @@ public class CreationReaderActivity extends AppCompatActivity {
             CreationImages.load(s.nextThumb, 720, v.findViewById(R.id.endNextThumb));
             card.setOnClickListener(b -> goNext(s, true));
         } else {
-            ((TextView) v.findViewById(R.id.endCaughtTitle)).setText(s.tiles == 0 ? "Rien à lire ici" : "Tu es à jour");
+            ((TextView) v.findViewById(R.id.endCaughtTitle)).setText(s.tileCount == 0 ? "Rien à lire ici" : "Tu es à jour");
         }
         v.findViewById(R.id.endBack).setOnClickListener(b -> finish());
         // au bout de la série, assez de place pour remonter la carte au-dessus de la barre du bas
@@ -548,9 +772,20 @@ public class CreationReaderActivity extends AppCompatActivity {
         }
     }
 
-    /** Une tuile : sa hauteur suit sa proportion, avant même que l'image soit décodée (pas de saut). */
+    // ------------------------------------------------------------------ cases
+
+    /**
+     * Un morceau de tuile : sa hauteur suit sa proportion avant même que l'image soit décodée (pas de
+     * saut). Coupé le long d'une gouttière inclinée, ce qui déborde de la ligne prend la couleur de la
+     * gouttière.
+     */
     static final class TileView extends AppCompatImageView {
         float ratio = 1f;
+        private Item item;
+        private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final Path clip = new Path();
+        private final Rect src = new Rect();
+        private final RectF dst = new RectF();
 
         TileView(Context ctx) {
             super(ctx);
@@ -558,11 +793,182 @@ public class CreationReaderActivity extends AppCompatActivity {
             setBackgroundColor(0xFF0E0C17);
         }
 
+        void bind(Item it) {
+            item = it;
+            float r = it.ratio();
+            if (r != ratio) {
+                ratio = r;
+                requestLayout();
+            }
+            invalidate();
+        }
+
         @Override
         protected void onMeasure(int w, int h) {
             int width = MeasureSpec.getSize(w);
             setMeasuredDimension(width, Math.max(1, Math.round(width * ratio)));
         }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            Drawable d = getDrawable();
+            if (item == null || !item.sliced() || !(d instanceof BitmapDrawable)) {
+                super.onDraw(c);
+                return;
+            }
+            Bitmap b = ((BitmapDrawable) d).getBitmap();
+            if (b == null || b.isRecycled()) return;
+            float k = b.getHeight() / (float) Math.max(1, item.height);   // px de l'image décodée par px de tuile
+            src.set(0, Math.round(item.srcTop * k), b.getWidth(), Math.round(item.srcBottom * k));
+            int w = getWidth(), h = getHeight();
+            dst.set(0, 0, w, h);
+            float v = w / (float) Math.max(1, item.width);                  // px à l'écran par px de tuile
+            PanelLayout.Cut gutter = item.cutBottom != null ? item.cutBottom : item.cutTop;
+            if (gutter != null) c.drawColor(gutter.color);
+            c.save();
+            clip.reset();
+            if (item.cutTop != null) {
+                clip.moveTo(0, (item.cutTop.at(0, item.width) - item.srcTop) * v);
+                clip.lineTo(w, (item.cutTop.at(item.width, item.width) - item.srcTop) * v);
+            } else {
+                clip.moveTo(0, 0);
+                clip.lineTo(w, 0);
+            }
+            if (item.cutBottom != null) {
+                clip.lineTo(w, (item.cutBottom.at(item.width, item.width) - item.srcTop) * v);
+                clip.lineTo(0, (item.cutBottom.at(0, item.width) - item.srcTop) * v);
+            } else {
+                clip.lineTo(w, h);
+                clip.lineTo(0, h);
+            }
+            clip.close();
+            c.clipPath(clip);
+            c.drawBitmap(b, src, dst, paint);
+            c.restore();
+        }
+    }
+
+    /**
+     * Transition entre deux cases, dessinée à partir d'elles : leurs couleurs de bord qui s'éteignent dans
+     * la nuit et en ressortent, un reflet flou de chacune, et des cendres de la teinte de la case du dessus
+     * qui dérivent un peu moins vite que la page.
+     */
+    static final class GapView extends View {
+        float ratio = 0.4f;
+        Bitmap bg, echoTop, echoBottom;
+        int accent = 0xFFA78BFA;
+        long seed;
+        private final Paint filter = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF dst = new RectF();
+        private final float density;
+
+        GapView(Context ctx) {
+            super(ctx);
+            density = ctx.getResources().getDisplayMetrics().density;
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            int width = MeasureSpec.getSize(w);
+            setMeasuredDimension(width, Math.max(1, Math.round(width * ratio)));
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            if (bg != null) {
+                dst.set(0, 0, w, h);
+                c.drawBitmap(bg, null, dst, filter);
+            } else {
+                c.drawColor(0xFF07060C);
+            }
+            if (echoTop != null) {
+                dst.set(0, 0, w, h * 0.6f);
+                c.drawBitmap(echoTop, null, dst, filter);
+            }
+            if (echoBottom != null) {
+                dst.set(0, h * 0.65f, w, h);
+                c.drawBitmap(echoBottom, null, dst, filter);
+            }
+            Random r = new Random(seed);
+            int n = Math.max(8, Math.round(h / (9 * density)));
+            float drift = -getTop() * 0.12f;
+            int base = mix(accent, 0xFFFFFFFF, 0.4f) & 0x00FFFFFF;
+            for (int i = 0; i < n; i++) {
+                float x = r.nextFloat() * w;
+                float y0 = (float) Math.pow(r.nextFloat(), 1.7) * h;   // plus serrées sous la case
+                float y = ((y0 + drift) % h + h) % h;
+                float near = 1f - y / h;
+                float size = density * (0.6f + r.nextFloat() * 1.3f);
+                int a = Math.round(255 * near * (0.3f + 0.55f * r.nextFloat()));
+                dot.setColor(base | (Math.max(0, Math.min(255, a / 4)) << 24));
+                c.drawCircle(x, y, size * 3.2f, dot);   // halo
+                dot.setColor(base | (Math.max(0, Math.min(255, a)) << 24));
+                c.drawCircle(x, y, size, dot);
+            }
+        }
+
+        static int mix(int a, int b, float t) {
+            int r = Math.round(((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
+            int g = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
+            int bl = Math.round((a & 255) * (1 - t) + (b & 255) * t);
+            return 0xFF000000 | (r << 16) | (g << 8) | bl;
+        }
+
+        /** Dégradé du fond (petit, étiré) : couleurs du bas de la case du dessus → nuit → haut de la suivante. */
+        static Bitmap background(PanelLayout.Slice above, PanelLayout.Slice below) {
+            int cols = PanelLayout.EDGE, rows = 48;
+            int[] px = new int[cols * rows];
+            int dark = 0xFF07060C;
+            for (int y = 0; y < rows; y++) {
+                float t = y / (float) (rows - 1);
+                float wa = (float) Math.pow(Math.max(0, 1 - t / 0.55f), 1.6);
+                float wb = (float) Math.pow(Math.max(0, (t - 0.55f) / 0.45f), 1.8);
+                for (int x = 0; x < cols; x++) {
+                    int a = above != null ? mix(above.bottom[x], dark, 0.45f) : 0xFF120E20;
+                    int b = below != null ? mix(below.top[x], dark, 0.5f) : 0xFF120E20;
+                    int ch = 0;
+                    for (int shift = 16; shift >= 0; shift -= 8) {
+                        float v = ((dark >> shift) & 255) * (1 - wa - wb) + ((a >> shift) & 255) * wa
+                                + ((b >> shift) & 255) * wb;
+                        ch |= Math.max(0, Math.min(255, Math.round(v))) << shift;
+                    }
+                    px[y * cols + x] = 0xFF000000 | ch;
+                }
+            }
+            return Bitmap.createBitmap(px, cols, rows, Bitmap.Config.ARGB_8888);
+        }
+    }
+
+    private void bindGap(GapView v, Item g) {
+        v.ratio = g.ratio;
+        v.requestLayout();
+        v.bg = GapView.background(g.above, g.below);
+        v.accent = g.above != null && g.above.accent != 0 ? g.above.accent : 0xFFA78BFA;
+        v.seed = g.from.file.getAbsolutePath().hashCode() * 31L + Math.round(g.from.srcBottom);
+        v.echoTop = null;
+        v.echoBottom = null;
+        Item a = g.from;
+        float aBottom = a.cutBottom != null ? Math.max(a.srcTop, a.cutBottom.min(a.width)) : a.srcBottom;
+        float aBand = Math.min((aBottom - a.srcTop) * 0.25f, a.width * 0.3f);
+        CreationImages.echo(a.file, a.width, a.height, aBottom - aBand, aBottom, true, 0.5f, v,
+                R.id.creation_echo_top, b -> {
+                    v.echoTop = b;
+                    v.invalidate();
+                });
+        Item b2 = g.to;
+        if (b2 != null) {
+            float bTop = b2.cutTop != null ? Math.min(b2.srcBottom, b2.cutTop.max(b2.width)) : b2.srcTop;
+            float bBand = Math.min((b2.srcBottom - bTop) * 0.2f, b2.width * 0.2f);
+            CreationImages.echo(b2.file, b2.width, b2.height, bTop, bTop + bBand, false, 0.4f, v,
+                    R.id.creation_echo_bottom, b -> {
+                        v.echoBottom = b;
+                        v.invalidate();
+                    });
+        }
+        v.invalidate();
     }
 
     private final class Adapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
@@ -574,19 +980,23 @@ public class CreationReaderActivity extends AppCompatActivity {
 
         @Override
         public int getItemViewType(int position) {
-            return items.get(position).file != null ? 0 : 1;
+            return items.get(position).kind;
         }
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
             View v;
-            if (type == 0) {
+            if (type == TILE) {
                 v = new TileView(parent.getContext());
-                v.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else if (type == GAP) {
+                v = new GapView(parent.getContext());
             } else {
                 v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_creation_end, parent, false);
                 Anim.pressAll(v);
+            }
+            if (type != END) {
+                v.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             return new RecyclerView.ViewHolder(v) {
             };
@@ -595,17 +1005,18 @@ public class CreationReaderActivity extends AppCompatActivity {
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder h, int position) {
             Item it = items.get(position);
-            if (it.file != null) {
+            if (it.kind == TILE) {
                 TileView v = (TileView) h.itemView;
-                float r = it.height / (float) Math.max(1, it.width);
-                if (r != v.ratio) {
-                    v.ratio = r;
-                    v.requestLayout();
-                }
+                v.bind(it);
                 CreationImages.load(it.file, it.width, v);
-                return;
+            } else if (it.kind == GAP) {
+                if (it.to == null && position + 1 < items.size() && items.get(position + 1).kind == TILE) {
+                    it.to = items.get(position + 1);
+                }
+                bindGap((GapView) h.itemView, it);
+            } else {
+                bindEnd(h.itemView, it.seg);
             }
-            bindEnd(h.itemView, it.seg);
         }
 
         /** La flèche « continue de défiler » bat doucement tant que la carte est à l'écran. */

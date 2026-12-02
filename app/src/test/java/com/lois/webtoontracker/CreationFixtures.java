@@ -61,6 +61,75 @@ final class CreationFixtures {
         return f;
     }
 
+    /**
+     * Une planche de deux cases séparées par une gouttière noire (droite de pente {@code slope}, centrée sur
+     * {@code gutterY}). Avec {@code bubbleAcross}, une bulle blanche chevauche la gouttière.
+     */
+    static File comicPage(File dir, String name, int w, int h, int n, int gutterY, float slope, boolean bubbleAcross)
+            throws Exception {
+        dir.mkdirs();
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (int part = 0; part < 2; part++) {   // deux cases aux ambiances différentes
+            float hue = (n * 47 + part * 150) % 360;
+            int y0 = part == 0 ? 0 : gutterY - 40, y1 = part == 0 ? gutterY + 40 : h;
+            p.setShader(new LinearGradient(0, y0, 0, y1, Color.HSVToColor(new float[]{hue, 0.6f, 0.75f}),
+                    Color.HSVToColor(new float[]{hue, 0.5f, 0.35f}), Shader.TileMode.CLAMP));
+            c.drawRect(0, y0, w, y1, p);
+            p.setShader(null);
+            p.setColor(Color.HSVToColor(new float[]{(hue + 40) % 360, 0.3f, 0.95f}));
+            float cy = part == 0 ? gutterY * 0.45f : gutterY + (h - gutterY) * 0.5f;
+            c.drawCircle(w * (part == 0 ? 0.3f : 0.7f), cy, w * 0.14f, p);
+        }
+        p.setColor(Color.rgb(6, 5, 10));   // gouttière : bande noire de 16 px le long de la droite
+        p.setStrokeWidth(16);
+        c.drawLine(0, gutterY + slope * (0 - w / 2f), w, gutterY + slope * (w / 2f), p);
+        if (bubbleAcross) {
+            p.setColor(Color.WHITE);
+            c.drawOval(new RectF(w * 0.55f, gutterY - 70, w * 0.9f, gutterY + 70), p);
+        }
+        p.setColor(marker(n));
+        c.drawRect(0, 0, 48, 48, p);
+        File f = new File(dir, name);
+        try (FileOutputStream out = new FileOutputStream(f)) {
+            b.compress(Bitmap.CompressFormat.JPEG, 92, out);
+        }
+        b.recycle();
+        return f;
+    }
+
+    /** Pixels ARGB d'un fichier image (pour {@link PanelLayout#analyze}). */
+    static int[] pixels(File f, int[] size) {
+        Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+        size[0] = b.getWidth();
+        size[1] = b.getHeight();
+        int[] px = new int[size[0] * size[1]];
+        b.getPixels(px, 0, size[0], 0, 0, size[0], size[1]);
+        b.recycle();
+        return px;
+    }
+
+    /** Une série « bande dessinée » : chapitre 1 en planches de deux cases, chapitre 2 en cases pleines. */
+    static long seedComic(Context ctx, int pagesCh1, int pagesCh2) throws Exception {
+        CreationsDb db = CreationsDb.get(ctx);
+        long s = db.addSeries("Les Veilleurs du Phare", "Loïs",
+                "Une série d'essai pour vérifier le lecteur : des planches de deux cases dessinées par les tests.");
+        File dir = new File(ctx.getCacheDir(), "comic-" + s);
+        long c1 = db.addChapter(s, "Chapitre 1 · La lanterne");
+        List<File> f1 = new ArrayList<>();
+        for (int i = 1; i <= pagesCh1; i++) {
+            f1.add(comicPage(dir, "p" + i + ".jpg", 1080, 1800, i, 820 + (i % 3) * 60, (i % 2 == 0) ? 0.05f : 0f, false));
+        }
+        CreationImport.importAll(ctx, c1, sources(f1), null);
+        long c2 = db.addChapter(s, "Chapitre 2 · Marée basse");
+        List<File> f2 = new ArrayList<>();
+        for (int i = 1; i <= pagesCh2; i++) f2.add(panel(dir, "q" + i + ".jpg", 800, 1280, 20 + i));
+        CreationImport.importAll(ctx, c2, sources(f2), null);
+        db.addCharacter(s, "Ilan", "Protagoniste", "Gardien du phare, 19 ans. Calme, observateur.");
+        return s;
+    }
+
     static List<CreationImport.Source> sources(List<File> files) {
         List<CreationImport.Source> out = new ArrayList<>();
         for (File f : files) out.add(new CreationImport.Source(f.getName(), () -> new FileInputStream(f)));

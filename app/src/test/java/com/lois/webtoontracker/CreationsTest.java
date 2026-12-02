@@ -58,6 +58,12 @@ public class CreationsTest {
         src = new File(ctx.getCacheDir(), "src-" + System.nanoTime());
     }
 
+    /** Rythme du lecteur : aéré (cases découpées, transitions) ou serré (planches telles qu'importées). */
+    private void rhythm(boolean airy) {
+        ctx.getSharedPreferences(CreationReaderActivity.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(CreationReaderActivity.PREF_AIRY, airy).commit();
+    }
+
     private long chapter() {
         long s = db.addSeries("Essai", "", "");
         return db.addChapter(s, "Chapitre 1");
@@ -382,6 +388,7 @@ public class CreationsTest {
 
     @Test
     public void readerResumesWhereYouStopped() throws Exception {
+        rhythm(false);   // planches serrées : une case de la liste = une tuile
         long s = CreationFixtures.seedSeries(ctx, 12, 2);
         long ch = db.chapters(s).get(0).id;
         Intent open = new Intent(ctx, CreationReaderActivity.class)
@@ -409,6 +416,7 @@ public class CreationsTest {
 
     @Test
     public void readerChainsIntoTheNextChapter() throws Exception {
+        rhythm(false);
         long s = CreationFixtures.seedSeries(ctx, 3, 2);
         List<CreationsDb.Chapter> chs = db.chapters(s);
         Intent open = new Intent(ctx, CreationReaderActivity.class)
@@ -433,5 +441,45 @@ public class CreationsTest {
         for (int i = 0; i < 50 && db.chapter(chs.get(1).id).readAt == 0; i++) Thread.sleep(40);
         assertEquals(chs.get(1).id, db.series(s).lastChapter);   // on rouvrira le chapitre 2
         assertFalse(db.chapter(chs.get(1).id).done);
+    }
+
+    @Test
+    public void airyReaderCutsPanelsAndKeepsThePlace() throws Exception {
+        rhythm(true);
+        long s = CreationFixtures.seedComic(ctx, 3, 2);
+        long ch = db.chapters(s).get(0).id;
+        for (CreationsDb.Page p : db.pages(ch)) assertNotNull("découpage calculé à l'import", CreationLayouts.of(p));
+        Intent open = new Intent(ctx, CreationReaderActivity.class)
+                .putExtra(CreationReaderActivity.EXTRA_CHAPTER, ch).putExtra(CreationReaderActivity.EXTRA_PAGE, 0);
+        ActivityController<CreationReaderActivity> c = Robolectric.buildActivity(CreationReaderActivity.class, open).setup();
+        Shots.idle(600);
+        RecyclerView list = c.get().findViewById(R.id.rdList);
+        RecyclerView.Adapter<?> ad = list.getAdapter();
+        int tiles = 0, gaps = 0, ends = 0;
+        for (int i = 0; i < ad.getItemCount(); i++) {
+            int k = ad.getItemViewType(i);
+            if (k == CreationReaderActivity.TILE) tiles++;
+            else if (k == CreationReaderActivity.GAP) gaps++;
+            else ends++;
+        }
+        assertEquals("3 planches de 2 cases", 6, tiles);
+        assertTrue("une transition dans chaque planche au moins", gaps >= 3);
+        assertEquals(1, ends);
+        assertEquals(CreationReaderActivity.TILE, ad.getItemViewType(0));
+        assertEquals(CreationReaderActivity.GAP, ad.getItemViewType(1));
+        assertEquals(CreationReaderActivity.TILE, ad.getItemViewType(2));
+
+        list.scrollBy(0, 2600);
+        Shots.idle(300);
+        c.get().findViewById(R.id.rdRhythm).performClick();   // serré, au même endroit
+        Shots.idle(600);
+        assertEquals(3 + 1, list.getAdapter().getItemCount());
+        for (int i = 0; i < 50 && !db.chapter(ch).started(); i++) Thread.sleep(40);
+        int tile = db.chapter(ch).readItem;
+        assertEquals("même tuile au sommet de l'écran", tile,
+                ((LinearLayoutManager) list.getLayoutManager()).findFirstVisibleItemPosition());
+        assertFalse(ctx.getSharedPreferences(CreationReaderActivity.PREFS, Context.MODE_PRIVATE)
+                .getBoolean(CreationReaderActivity.PREF_AIRY, true));
+        c.pause().stop().destroy();
     }
 }
