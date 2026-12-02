@@ -101,9 +101,13 @@ public class ReadingProvidersTest {
         assertNotNull(r.chapters(PepperCarrotProvider.ID));
         assertNotNull(r.reader(PepperCarrotProvider.ID));
         assertNull("un catalogue seul n'a pas de lecteur", new ProviderRegistry().register(catalogOnly("x")).reader("x"));
+        ProviderRegistry mixed = new ProviderRegistry().register(new Mixed());
+        assertNotNull(mixed.catalog("a"));
+        assertNotNull(mixed.chapters("a"));
+        assertNull(mixed.reader("a"));
         try {
-            new ProviderRegistry().register(new Mixed());
-            fail("identifiants incohérents acceptés");
+            new ProviderRegistry().register("pas une source");
+            fail("objet quelconque accepté");
         } catch (IllegalArgumentException expected) {
             // ok
         }
