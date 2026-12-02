@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.lois.webtoontracker.ReadingProvidersTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-02T21:37:47.951Z" hostname="runnervm3lb7s" time="0.171">
+  <properties/>
+  <testcase name="mangadexReadsOnlyValidatedOfficialUploads" classname="com.lois.webtoontracker.ReadingProvidersTest" time="0.027"/>
+  <testcase name="registryIndexesEachInterfaceUnderOneId" classname="com.lois.webtoontracker.ReadingProvidersTest" time="0.019"/>
+  <testcase name="bundledRulesAllowOnlyTheThreeValidatedPublishers" classname="com.lois.webtoontracker.ReadingProvidersTest" time="0.02"/>
+  <testcase name="mangadexPagesComeFromAtHomeAndExpire" classname="com.lois.webtoontracker.ReadingProvidersTest" time="0.017"/>
+  <testcase name="policyShowsReadableCountsHiddenAndAppliesTakedowns" classname="com.lois.webtoontracker.ReadingProvidersTest" time="0.019"/>
+  <testcase name="attributionListsCreditsLicenseAndSource" classname="com.lois.webtoontracker.ReadingProvidersTest" time="0.018"/>
+  <testcase name="modeFollowsTheLegalBasis" classname="com.lois.webtoontracker.ReadingProvidersTest" time="0.012"/>
+  <testcase name="pepperCarrotEpisodesInFrenchOrEnglishWithCredits" classname="com.lois.webtoontracker.ReadingProvidersTest" time="0.014"/>
+  <testcase name="rulesParseAllowlistTakedownsAndKeepTheNewest" classname="com.lois.webtoontracker.ReadingProvidersTest" time="0.013"/>
+  <testcase name="mangadexPrefersTheReadersLanguageForTheSameChapter" classname="com.lois.webtoontracker.ReadingProvidersTest" time="0.012"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

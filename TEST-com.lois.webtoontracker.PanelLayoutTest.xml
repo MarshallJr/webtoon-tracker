@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.lois.webtoontracker.PanelLayoutTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-02T21:37:39.899Z" hostname="runnervm3lb7s" time="0.378">
+  <properties/>
+  <testcase name="bubbleOverTheGutterKeepsThePanelsTogether" classname="com.lois.webtoontracker.PanelLayoutTest" time="0.073"/>
+  <testcase name="straightGutterSplitsThePage" classname="com.lois.webtoontracker.PanelLayoutTest" time="0.045"/>
+  <testcase name="fullBleedPanelIsLeftWhole" classname="com.lois.webtoontracker.PanelLayoutTest" time="0.035"/>
+  <testcase name="jsonRoundTrip" classname="com.lois.webtoontracker.PanelLayoutTest" time="0.063"/>
+  <testcase name="transitionsOnlyBetweenDifferentScenes" classname="com.lois.webtoontracker.PanelLayoutTest" time="0.115"/>
+  <testcase name="slantedGutterIsFollowed" classname="com.lois.webtoontracker.PanelLayoutTest" time="0.046"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

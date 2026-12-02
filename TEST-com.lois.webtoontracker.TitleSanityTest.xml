@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.lois.webtoontracker.TitleSanityTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-02T21:37:48.406Z" hostname="runnervm3lb7s" time="0.006">
+  <properties/>
+  <testcase name="romanizationGivesWayToEnglish" classname="com.lois.webtoontracker.TitleSanityTest" time="0.001"/>
+  <testcase name="pageCounterIsNotATitle" classname="com.lois.webtoontracker.TitleSanityTest" time="0.001"/>
+  <testcase name="browserButtonsAreIgnored" classname="com.lois.webtoontracker.TitleSanityTest" time="0.002"/>
+  <testcase name="pageTitleGivesTheSeries" classname="com.lois.webtoontracker.TitleSanityTest" time="0.001"/>
+  <testcase name="interfaceLabelsAreNotTitles" classname="com.lois.webtoontracker.TitleSanityTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

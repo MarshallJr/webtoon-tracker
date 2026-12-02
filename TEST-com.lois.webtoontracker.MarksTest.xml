@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.lois.webtoontracker.MarksTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-02T21:37:37.855Z" hostname="runnervm3lb7s" time="2.041">
+  <properties/>
+  <testcase name="everyMarkHasALabelAndADistinctColor" classname="com.lois.webtoontracker.MarksTest" time="0.841"/>
+  <testcase name="mergingDuplicatesKeepsTheMark" classname="com.lois.webtoontracker.MarksTest" time="1.031"/>
+  <testcase name="backupCarriesTheMark" classname="com.lois.webtoontracker.MarksTest" time="0.143"/>
+  <testcase name="markIsStoredReplacedAndRemoved" classname="com.lois.webtoontracker.MarksTest" time="0.026"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
