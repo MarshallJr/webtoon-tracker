@@ -36,6 +36,8 @@ public final class PanelLayout {
     private static final float LINE = 0.9f;
     /** En dessous de cette épaisseur (px de la tuile), une gouttière doit être sombre ou claire à 93 %. */
     private static final float THIN = 16f, THIN_LINE = 0.93f;
+    /** Au-delà de cette épaisseur (px de la tuile), une bande doit être noire (ou blanche) pour séparer deux cases. */
+    private static final float THICK = 40f;
     private static final int SLOPES = 25;
     private static final float MAX_SLOPE = 0.12f;
 
@@ -154,6 +156,8 @@ public final class PanelLayout {
             // franchement sombre (ou claire) : pas un dégradé de ciel qui frôle le seuil
             int mean = lineMean(lum, w, h, best, slope[best]);
             if (mean > DARK - 10 && mean < BRIGHT + 8) continue;
+            // une large bande sombre qui n'est pas noire, c'est un fond (nuit, ciel), pas une gouttière
+            if ((b - a + 1) / scale >= THICK && mean > 25 && mean < 235) continue;
             Cut c = new Cut(best / scale, slope[best], lineColor(px, w, h, best, slope[best]));
             if (c.min(fullW) <= 0 || c.max(fullW) >= fullH) continue;
             if (c.y - last < minSlice || fullH - c.y < minSlice) continue;   // pas de lamelle
