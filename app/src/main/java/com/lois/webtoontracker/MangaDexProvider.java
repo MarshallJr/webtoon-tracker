@@ -257,19 +257,20 @@ final class MangaDexProvider implements CatalogProvider, ChapterProvider, Reader
     }
 
     /**
-     * Un même chapitre lisible en français et en anglais : on garde la langue préférée. Les autres
-     * chapitres (redirections, non vérifiés) restent tels quels : ils ne servent qu'à compter et rediriger.
+     * Un même chapitre lisible plusieurs fois (français et anglais, ou deux éditeurs validés qui publient
+     * le même titre) : on n'en garde qu'un, dans la langue préférée, sinon le premier. Les autres chapitres
+     * (redirections, non vérifiés) restent tels quels : ils ne servent qu'à compter et rediriger.
      */
     static List<ChapterRef> preferLanguage(List<ChapterRef> all, String pref) {
-        Map<String, String> best = new LinkedHashMap<>();   // numéro → langue retenue
+        Map<String, ChapterRef> best = new LinkedHashMap<>();   // numéro → chapitre retenu
         for (ChapterRef c : all) {
             if (!c.license.readableInApp() || c.number == null) continue;
-            String had = best.get(c.number);
-            if (had == null || (!pref.equals(had) && pref.equals(c.language))) best.put(c.number, c.language);
+            ChapterRef had = best.get(c.number);
+            if (had == null || (!pref.equals(had.language) && pref.equals(c.language))) best.put(c.number, c);
         }
         List<ChapterRef> out = new ArrayList<>();
         for (ChapterRef c : all) {
-            if (c.license.readableInApp() && c.number != null && !String.valueOf(c.language).equals(best.get(c.number))) continue;
+            if (c.license.readableInApp() && c.number != null && best.get(c.number) != c) continue;
             out.add(c);
         }
         return out;

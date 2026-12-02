@@ -268,10 +268,13 @@ public class ReadingProvidersTest {
         l.add(MangaDexProvider.classify(SERIES, chapter(uuid(1), "1", "en", 20, null, ed), r));
         l.add(MangaDexProvider.classify(SERIES, chapter(uuid(2), "1", "fr", 20, null, ed), r));
         l.add(MangaDexProvider.classify(SERIES, chapter(uuid(3), "2", "en", 20, null, ed), r));
+        l.add(MangaDexProvider.classify(SERIES, chapter(uuid(4), "2", "en", 20, null,
+                group("2fa874b2-87c8-4062-9daf-91a201459dc0", "Deuxième éditeur", true, false)), r));
         List<ChapterRef> out = MangaDexProvider.preferLanguage(l, "fr");
-        assertEquals(2, out.size());
+        assertEquals("un exemplaire par chapitre", 2, out.size());
         assertEquals("fr", out.get(0).language);
         assertEquals("en", out.get(1).language);
+        assertEquals("le premier éditeur", uuid(3), out.get(1).id);
     }
 
     @Test
