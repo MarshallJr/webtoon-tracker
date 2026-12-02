@@ -284,6 +284,91 @@
 
     <!-- ═════════════ Boutons ronds de l'en-tête ═════════════ -->
 
+    <!-- ═════════════ Lire dans l'appli ═════════════ -->
+    <style name="ReadSection">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">26dp</item>
+        <item name="android:fontFamily">@font/inter_bold</item>
+        <item name="android:letterSpacing">0.14</item>
+        <item name="android:textColor">@color/primary_bright</item>
+        <item name="android:textSize">11sp</item>
+    </style>
+
+    <style name="ReadCard">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:background">@drawable/bg_card_stroke</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:padding">14dp</item>
+    </style>
+
+    <style name="ReadCover">
+        <item name="android:layout_width">54dp</item>
+        <item name="android:layout_height">76dp</item>
+        <item name="android:background">@drawable/bg_icon_box</item>
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+
+    <style name="ReadTexts">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">14dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="ReadTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:fontFamily">@font/inter_semibold</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:textColor">@color/text_main</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="ReadSub">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:textColor">@color/text_soft</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="ReadArrow">
+        <item name="android:layout_width">22dp</item>
+        <item name="android:layout_height">22dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:contentDescription">@null</item>
+        <item name="android:src">@drawable/ic_arrow_right</item>
+        <item name="android:tint">@color/primary_bright</item>
+    </style>
+
+    <!-- Liens sous les crédits d'un chapitre (licence, crédits complets, retrait) -->
+    <style name="CreditLink">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:fontFamily">@font/inter_semibold</item>
+        <item name="android:textColor">@color/primary_bright</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
     <style name="HeaderIcon">
         <item name="android:layout_width">44dp</item>
         <item name="android:layout_height">44dp</item>

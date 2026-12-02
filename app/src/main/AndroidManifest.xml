@@ -47,6 +47,15 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="false" />
 
+        <!-- Lire dans l'appli : licence libre (Pepper&Carrot), éditeurs validés (MangaDex), créations -->
+        <activity
+            android:name=".ReadHereActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ProviderSeriesActivity"
+            android:exported="false" />
+
         <activity
             android:name=".ResumeActivity"
             android:excludeFromRecents="true"

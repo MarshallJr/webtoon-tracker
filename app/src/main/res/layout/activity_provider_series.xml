@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Une série d'une source en ligne : ce qui se lit ici, ce qui se lit ailleurs, ce qui n'est pas proposé -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/psRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/screen_bg">
+
+    <ImageView
+        android:layout_width="300dp"
+        android:layout_height="480dp"
+        android:layout_gravity="bottom|end"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/detail_smoke" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/page_padding"
+            android:paddingTop="14dp"
+            android:paddingEnd="@dimen/page_padding"
+            android:paddingBottom="32dp">
+
+            <ImageButton
+                android:id="@+id/psBack"
+                style="@style/HeaderIcon"
+                android:layout_marginStart="0dp"
+                android:contentDescription="Retour"
+                android:src="@drawable/ic_back" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/psCover"
+                    android:layout_width="96dp"
+                    android:layout_height="136dp"
+                    android:background="@drawable/bg_icon_box"
+                    android:clipToOutline="true"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/psTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/inter_display_bold"
+                        android:maxLines="3"
+                        android:textColor="@color/text_main"
+                        android:textSize="22sp" />
+
+                    <TextView
+                        android:id="@+id/psAuthor"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:maxLines="2"
+                        android:ellipsize="end"
+                        android:textColor="@color/text_soft"
+                        android:textSize="13.5sp" />
+
+                    <TextView
+                        android:id="@+id/psLicense"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_pill_outline"
+                        android:fontFamily="@font/inter_semibold"
+                        android:paddingStart="12dp"
+                        android:paddingTop="5dp"
+                        android:paddingEnd="12dp"
+                        android:paddingBottom="5dp"
+                        android:textColor="@color/primary_bright"
+                        android:textSize="11.5sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/psDesc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:ellipsize="end"
+                android:lineSpacingExtra="3dp"
+                android:maxLines="5"
+                android:textColor="@color/text_soft"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/psRead"
+                style="@style/WT.Button"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="18dp"
+                android:text="Commencer la lecture"
+                android:visibility="gone"
+                app:icon="@drawable/ic_play"
+                app:iconGravity="textStart"
+                app:iconSize="18dp" />
+
+            <TextView
+                android:id="@+id/psStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:lineSpacingExtra="3dp"
+                android:text="Chargement des chapitres…"
+                android:textColor="@color/text_soft"
+                android:textSize="13.5sp" />
+
+            <TextView
+                android:id="@+id/psReadableTitle"
+                style="@style/ReadSection"
+                android:text="LISIBLE DANS L'APPLI"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/psChapters"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/psElsewhereTitle"
+                style="@style/ReadSection"
+                android:text="SUR LES PLATEFORMES OFFICIELLES"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/psElsewhere"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/psHidden"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:lineSpacingExtra="3dp"
+                android:textColor="@color/text_faint"
+                android:textSize="12.5sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/psCredit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:gravity="center"
+                android:textColor="#FFB4A8DC"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</FrameLayout>

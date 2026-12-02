@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lire dans l'appli : ce que les droits permettent de lire ici (licence libre, éditeurs, créations) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rhRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/screen_bg">
+
+    <ImageView
+        android:layout_width="300dp"
+        android:layout_height="480dp"
+        android:layout_gravity="bottom|end"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/detail_smoke" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/page_padding"
+            android:paddingTop="14dp"
+            android:paddingEnd="@dimen/page_padding"
+            android:paddingBottom="32dp">
+
+            <ImageButton
+                android:id="@+id/rhBack"
+                style="@style/HeaderIcon"
+                android:layout_marginStart="0dp"
+                android:contentDescription="Retour"
+                android:src="@drawable/ic_back" />
+
+            <TextView
+                style="@style/PageTitle"
+                android:layout_marginTop="18dp"
+                android:text="Lire dans l'appli" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Seulement ce que les droits permettent de lire ici"
+                android:textColor="@color/text_soft"
+                android:textSize="14sp" />
+
+            <TextView
+                style="@style/ReadSection"
+                android:text="LICENCE LIBRE" />
+
+            <LinearLayout
+                android:id="@+id/rhPepper"
+                style="@style/ReadCard">
+
+                <ImageView
+                    android:id="@+id/rhPepperCover"
+                    style="@style/ReadCover"
+                    android:contentDescription="@null" />
+
+                <LinearLayout style="@style/ReadTexts">
+
+                    <TextView
+                        style="@style/ReadTitle"
+                        android:text="Pepper&amp;Carrot" />
+
+                    <TextView
+                        style="@style/ReadSub"
+                        android:text="David Revoy · CC BY 4.0 · en français" />
+
+                    <TextView
+                        style="@style/ReadSub"
+                        android:layout_marginTop="4dp"
+                        android:text="Une jeune sorcière et son chat, en épisodes complets"
+                        android:textColor="@color/text_faint" />
+                </LinearLayout>
+
+                <ImageView style="@style/ReadArrow" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/ReadSection"
+                android:text="PUBLIÉS PAR LEUR ÉDITEUR · VIA MANGADEX" />
+
+            <TextView
+                android:id="@+id/rhMdStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Chargement…"
+                android:textColor="@color/text_soft"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:id="@+id/rhMdList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                style="@style/ReadSection"
+                android:text="TES CRÉATIONS" />
+
+            <LinearLayout
+                android:id="@+id/rhCreations"
+                style="@style/ReadCard">
+
+                <FrameLayout
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/bg_icon_box">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_pen"
+                        android:tint="@color/primary_bright" />
+                </FrameLayout>
+
+                <LinearLayout style="@style/ReadTexts">
+
+                    <TextView
+                        style="@style/ReadTitle"
+                        android:text="Mes créations" />
+
+                    <TextView
+                        style="@style/ReadSub"
+                        android:text="Tes planches, lues comme un webtoon" />
+                </LinearLayout>
+
+                <ImageView style="@style/ReadArrow" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="26dp"
+                android:lineSpacingExtra="3dp"
+                android:text="Le reste du catalogue (WEBTOON, Tapas, Piccoma, MangaDex…) se lit sur les plateformes officielles : « Où lire » t'y envoie. Les traductions non officielles ne sont jamais proposées."
+                android:textColor="@color/text_faint"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/rhTakedown"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/inter_semibold"
+                android:minHeight="40dp"
+                android:gravity="center_vertical"
+                android:text="Ayant droit ? Demander un retrait"
+                android:textColor="@color/primary_bright"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</FrameLayout>

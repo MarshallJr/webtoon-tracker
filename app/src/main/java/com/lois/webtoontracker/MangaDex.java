@@ -28,8 +28,9 @@ import java.util.regex.Pattern;
  * langues, résumé, couverture, auteurs, genres), converti dans le modèle commun {@link Discover.Media}.
  * Lecture seule, sans compte.
  *
- * <p>Seules les fiches servent : ni chapitres ni liens vers les pages de lecture de MangaDex. « Où lire »
- * ne garde que les plateformes officielles connues de {@link SourceRegistry}.
+ * <p>Ici, seules les fiches servent : ni chapitres ni liens vers les pages de lecture de MangaDex. « Où
+ * lire » ne garde que les plateformes officielles connues de {@link SourceRegistry}. La lecture intégrée
+ * des chapitres mis en ligne par leur éditeur passe par {@link MangaDexProvider} et sa politique.
  *
  * <p>Règles de l'API (api.mangadex.org/docs/2-limitations) : vrai User-Agent, ~5 requêtes/s au plus
  * (ici 1 ou 2 par page de résultats, espacées d'au moins 250 ms), pause dès un 429 ou un 403 (insister

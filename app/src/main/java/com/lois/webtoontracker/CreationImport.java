@@ -109,8 +109,18 @@ public final class CreationImport {
         return ok;
     }
 
+    /** Où ranger la tuile n° t d'une image. */
+    interface TileFiles {
+        File file(int tile);
+    }
+
     /** Écrit les tuiles d'une image ; renvoie {largeur, hauteur tuile 1, hauteur tuile 2…}. */
     static int[] writeTiles(Context ctx, long pageId, Opener op) throws IOException {
+        return writeTiles(op, t -> CreationsDb.tileFile(ctx, pageId, t));
+    }
+
+    /** Pareil, vers des fichiers choisis par l'appelant (cache du lecteur pour les chapitres en ligne). */
+    static int[] writeTiles(Opener op, TileFiles out) throws IOException {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         try (InputStream in = op.open()) {
@@ -127,7 +137,7 @@ public final class CreationImport {
         int sample = 1;
         while (w / (sample * 2) >= tw) sample *= 2;   // on décode au moins à la taille voulue
 
-        if (count > 1 && writeWithRegions(ctx, pageId, op, w, h, tw, outH, count, sample, result)) return result;
+        if (count > 1 && writeWithRegions(out, op, w, h, tw, outH, count, sample, result)) return result;
 
         // Image ordinaire (ou décodeur par zones indisponible) : décodage entier, en réduisant si besoin
         // pour rester sous ~48 Mo, puis découpe.
@@ -146,7 +156,7 @@ public final class CreationImport {
                 int y0 = Math.min(full.getHeight() - 1, Math.round(t * TILE_HEIGHT * k));
                 int y1 = Math.min(full.getHeight(), Math.max(y0 + 1, Math.round((t * TILE_HEIGHT + th) * k)));
                 Bitmap part = Bitmap.createBitmap(full, 0, y0, full.getWidth(), y1 - y0);
-                saveTile(part, tw, th, CreationsDb.tileFile(ctx, pageId, t));
+                saveTile(part, tw, th, out.file(t));
                 if (part != full) part.recycle();
                 result[t + 1] = th;
             }
@@ -157,7 +167,7 @@ public final class CreationImport {
     }
 
     @SuppressWarnings("deprecation")
-    private static boolean writeWithRegions(Context ctx, long pageId, Opener op, int w, int h, int tw, int outH,
+    private static boolean writeWithRegions(TileFiles out, Opener op, int w, int h, int tw, int outH,
                                             int count, int sample, int[] result) {
         try (InputStream in = op.open()) {
             BitmapRegionDecoder rd = BitmapRegionDecoder.newInstance(in, false);
@@ -172,7 +182,7 @@ public final class CreationImport {
                     int y1 = Math.min(h, Math.max(y0 + 1, Math.round((t * TILE_HEIGHT + th) * k)));
                     Bitmap part = rd.decodeRegion(new Rect(0, y0, w, y1), o);
                     if (part == null) return false;
-                    saveTile(part, tw, th, CreationsDb.tileFile(ctx, pageId, t));
+                    saveTile(part, tw, th, out.file(t));
                     part.recycle();
                     result[t + 1] = th;
                 }

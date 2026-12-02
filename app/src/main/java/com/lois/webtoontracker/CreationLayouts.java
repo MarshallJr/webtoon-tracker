@@ -45,6 +45,13 @@ final class CreationLayouts {
         if (json != null) CreationsDb.get(ctx).setLayout(p.id, json);
     }
 
+    /** Découpage d'une page à partir de ses fichiers de tuiles (chapitres en ligne, hors de la base). */
+    static String layoutJson(List<File> tiles, int width) {
+        List<PanelLayout.Tile> out = new ArrayList<>();
+        for (File f : tiles) out.add(analyze(f, width));
+        return PanelLayout.toJson(out);
+    }
+
     private static PanelLayout.Tile analyze(File f, int width) {
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();

@@ -274,6 +274,25 @@
                 android:textSize="13sp"
                 android:visibility="gone" />
 
+            <!-- MangaDex : ce que les droits permettent de lire dans l'appli (souvent rien) -->
+            <TextView
+                android:id="@+id/dsReadHere"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_pill_outline"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/inter_semibold"
+                android:minHeight="40dp"
+                android:gravity="center_vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="Lisible dans l'appli ? Voir les chapitres"
+                android:textColor="@color/primary_bright"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

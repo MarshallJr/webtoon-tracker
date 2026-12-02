@@ -793,6 +793,10 @@ final class DiscoverPage {
         }
         v.findViewById(R.id.dsNoLink).setVisibility(m.links.isEmpty() ? View.VISIBLE : View.GONE);
         for (int i = 0; i < links.getChildCount(); i++) Anim.enter(links.getChildAt(i), i);
+        View here = v.findViewById(R.id.dsReadHere);
+        boolean md = m.source == Discover.Source.MANGADEX && m.extId != null;
+        here.setVisibility(md ? View.VISIBLE : View.GONE);
+        if (md) here.setOnClickListener(x -> ProviderSeriesActivity.open(act, MangaDexProvider.ID, m.extId, m.title));
     }
 
     /** Pastille de genre ou de thème ; en couleur si c'est l'un de tes préférés. */

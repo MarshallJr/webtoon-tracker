@@ -14,6 +14,7 @@ import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -35,6 +36,8 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.lois.webtoontracker.reading.LicenseMetadata;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -61,11 +64,19 @@ import java.util.concurrent.Executors;
  * série et présente le suivant, puis ses pages suivent directement. Le chapitre est noté lu dès que sa fin
  * apparaît, la barre du haut et le compteur suivent le chapitre affiché, et une pastille annonce chaque
  * nouveau chapitre.
+ *
+ * <p>Le même lecteur sert aux chapitres en ligne lisibles dans l'appli ({@link ProviderReaderSource} :
+ * Pepper&Carrot, éditeurs validés sur MangaDex) : leurs pages sont téléchargées puis découpées comme tes
+ * planches, une carte de crédits ouvre chaque chapitre et la carte de fin rappelle licence, crédits et
+ * demande de retrait.
  */
 public class CreationReaderActivity extends AppCompatActivity {
 
     static final String EXTRA_CHAPTER = "chapter";
     static final String EXTRA_PAGE = "page";   // -1 : reprendre où tu t'étais arrêté
+    // chapitre d'une source en ligne
+    static final String EXTRA_PROVIDER = "provider", EXTRA_SERIES = "series", EXTRA_SERIES_TITLE = "seriesTitle";
+    static final String EXTRA_REF = "ref", EXTRA_LANG = "lang";
     static final String PREFS = "creations_reader";
     static final String PREF_AIRY = "airy";
 
@@ -78,11 +89,15 @@ public class CreationReaderActivity extends AppCompatActivity {
     private static final float GAP_SCENE = 0.48f, GAP_SCENE_MORE = 0.40f;
 
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    /** Téléchargements et découpages : à part, pour ne pas retarder l'enregistrement de la progression. */
+    private static final ExecutorService PREP = Executors.newSingleThreadExecutor();
 
-    static final int TILE = 0, END = 1, GAP = 2;
+    static final int TILE = 0, END = 1, GAP = 2, HEAD = 3;
+    /** Hauteur estimée de la carte de crédits, en largeurs d'écran (barre de progression seulement). */
+    private static final float HEAD_RATIO = 0.42f;
 
-    private CreationsDb db;
-    private CreationsDb.Series series;
+    private ReaderSource src;
+    private ProviderReaderSource online;                        // null : tes créations
     private List<CreationsDb.Chapter> all = new ArrayList<>();   // chapitres de la série, dans l'ordre
     private final List<Item> items = new ArrayList<>();
     private final List<Seg> segs = new ArrayList<>();          // chapitres présents dans la liste
@@ -102,6 +117,14 @@ public class CreationReaderActivity extends AppCompatActivity {
     public static void open(Context ctx, long chapterId, int page) {
         ctx.startActivity(new Intent(ctx, CreationReaderActivity.class).putExtra(EXTRA_CHAPTER, chapterId)
                 .putExtra(EXTRA_PAGE, page));
+    }
+
+    /** Un chapitre lisible d'une source en ligne (la politique de lecture est revérifiée à l'ouverture). */
+    static Intent providerIntent(Context ctx, String provider, String series, String seriesTitle, String chapterId,
+                                 String lang) {
+        return new Intent(ctx, CreationReaderActivity.class).putExtra(EXTRA_PROVIDER, provider)
+                .putExtra(EXTRA_SERIES, series).putExtra(EXTRA_SERIES_TITLE, seriesTitle)
+                .putExtra(EXTRA_REF, chapterId).putExtra(EXTRA_LANG, lang).putExtra(EXTRA_PAGE, -1);
     }
 
     /** Un chapitre dans la liste : ses cases (et transitions), puis sa carte de fin. */
@@ -155,6 +178,7 @@ public class CreationReaderActivity extends AppCompatActivity {
 
         float ratio() {
             if (kind == GAP) return ratio;
+            if (kind == HEAD) return HEAD_RATIO;
             return (srcBottom - srcTop) / Math.max(1f, width);
         }
 
@@ -167,7 +191,6 @@ public class CreationReaderActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_creation_reader);
-        db = CreationsDb.get(this);
         airy = prefs().getBoolean(PREF_AIRY, true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -231,11 +254,50 @@ public class CreationReaderActivity extends AppCompatActivity {
 
         long id = getIntent().getLongExtra(EXTRA_CHAPTER, -1);
         int page = getIntent().getIntExtra(EXTRA_PAGE, -1);
+        String provider = getIntent().getStringExtra(EXTRA_PROVIDER);
+        if (provider != null) {
+            String ref = getIntent().getStringExtra(EXTRA_REF);
+            if (savedInstanceState != null) ref = savedInstanceState.getString(EXTRA_REF, ref);
+            openOnline(provider, ref, savedInstanceState != null ? -1 : page);
+            return;
+        }
+        src = new CreationsReaderSource(this, id);
         if (savedInstanceState != null) {   // rotation : on garde la position exacte
             id = savedInstanceState.getLong(EXTRA_CHAPTER, id);
             page = -1;
         }
         if (!load(id, page, null)) finish();
+    }
+
+    /** Chapitre en ligne : liste des chapitres lisibles (réseau), puis ouverture comme une création. */
+    private void openOnline(String provider, String ref, int page) {
+        online = new ProviderReaderSource(this, provider, getIntent().getStringExtra(EXTRA_SERIES),
+                getIntent().getStringExtra(EXTRA_SERIES_TITLE), getIntent().getStringExtra(EXTRA_LANG));
+        src = online;
+        ((TextView) findViewById(R.id.rdSeries)).setText(online.seriesTitle());
+        showStatus("Chargement…");
+        Context app = getApplicationContext();
+        PREP.execute(() -> {
+            Exception err = null;
+            try {
+                online.init(app);
+            } catch (Exception e) {
+                err = e;
+            }
+            Exception failure = err;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                hideChip();
+                int key = failure == null ? online.indexOf(ref) : -1;
+                if (key < 0) {
+                    Toast.makeText(this, failure != null ? "Chargement impossible : vérifie ta connexion"
+                            : "Ce chapitre n'est pas lisible dans l'appli", Toast.LENGTH_LONG).show();
+                    finish();
+                    return;
+                }
+                if (!load(key, page, null)) finish();
+            });
+        });
     }
 
     private SharedPreferences prefs() {
@@ -246,6 +308,9 @@ public class CreationReaderActivity extends AppCompatActivity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         if (current != null) out.putLong(EXTRA_CHAPTER, current.ch.id);
+        if (current != null && online != null && online.ref(current.ch.id) != null) {
+            out.putString(EXTRA_REF, online.ref(current.ch.id).id);
+        }
     }
 
     @Override
@@ -268,16 +333,29 @@ public class CreationReaderActivity extends AppCompatActivity {
      * pas encore été lues est calculé d'abord, en arrière-plan.
      */
     private boolean load(long chapterId, int page, int[] anchor) {
-        CreationsDb.Chapter ch = db.chapter(chapterId);
+        CreationsDb.Chapter ch = src.chapter(chapterId);
         if (ch == null) return false;
-        if (airy && !CreationLayouts.ready(db.pages(ch.id))) {
-            showStatus("Préparation du chapitre…");
+        if (!src.ready(ch.id, airy)) {
+            showStatus(online != null ? "Téléchargement du chapitre…" : "Préparation du chapitre…");
             Context app = getApplicationContext();
-            IO.execute(() -> {
-                CreationLayouts.ensure(app, chapterId);
+            preparing.add(chapterId);
+            PREP.execute(() -> {
+                Exception err = null;
+                try {
+                    src.prepare(app, chapterId, airy);
+                } catch (Exception e) {
+                    err = e;
+                }
+                Exception failure = err;
                 runOnUiThread(() -> {
+                    preparing.remove(chapterId);
                     if (isDestroyed()) return;
                     hideChip();
+                    if (failure != null && !src.ready(chapterId, false)) {
+                        Toast.makeText(this, failureText(failure), Toast.LENGTH_LONG).show();
+                        if (segs.isEmpty()) finish();
+                        return;
+                    }
                     loadNow(chapterId, page, anchor);
                 });
             });
@@ -287,14 +365,19 @@ public class CreationReaderActivity extends AppCompatActivity {
         return true;
     }
 
+    private static String failureText(Exception e) {
+        String m = e.getMessage();
+        return m != null && !m.isEmpty() && !(e instanceof java.io.IOException) ? m
+                : "Chargement impossible : vérifie ta connexion";
+    }
+
     private void loadNow(long chapterId, int page, int[] anchor) {
-        CreationsDb.Chapter ch = db.chapter(chapterId);
+        CreationsDb.Chapter ch = src.chapter(chapterId);
         if (ch == null) {
             finish();
             return;
         }
-        series = db.series(ch.seriesId);
-        all = db.chapters(ch.seriesId);
+        all = src.chapters();
         items.clear();
         segs.clear();
         current = null;
@@ -327,7 +410,7 @@ public class CreationReaderActivity extends AppCompatActivity {
             updateCounter();
             queueAppend();
         });
-        if (airy && s.index + 1 < all.size()) prepare(all.get(s.index + 1).id);   // le suivant, d'avance
+        if (s.index + 1 < all.size()) prepare(all.get(s.index + 1).id);   // le suivant, d'avance
     }
 
     /**
@@ -349,6 +432,10 @@ public class CreationReaderActivity extends AppCompatActivity {
         for (int i = s.start; i < s.end(); i++) {
             Item it = items.get(i);
             if (it.kind != TILE || it.tile < tile) continue;
+            if (pos < 0 && tile == 0 && y == 0 && i > s.start && items.get(s.start).kind == HEAD) {
+                pos = s.start;   // tout début du chapitre : on montre ses crédits
+                break;
+            }
             if (it.tile > tile) {   // ligne au-delà de la tuile : début de la suivante
                 if (pos < 0) pos = i;
                 break;
@@ -365,6 +452,7 @@ public class CreationReaderActivity extends AppCompatActivity {
     private int[] anchorAt(int pos, int viewTop) {
         Item it = items.get(Math.min(pos, items.size() - 1));
         if (it.kind == GAP) it = it.from;
+        if (it.kind == HEAD) return new int[]{0, 0};
         if (it.kind == END) {
             Seg s = it.seg;
             for (int i = s.end() - 1; i >= s.start; i--) {
@@ -386,7 +474,8 @@ public class CreationReaderActivity extends AppCompatActivity {
     private Seg appendSeg(CreationsDb.Chapter ch) {
         Seg s = new Seg(ch, indexOf(ch.id));
         s.start = items.size();
-        List<CreationsDb.Page> pages = db.pages(ch.id);
+        List<CreationsDb.Page> pages = src.pages(ch.id);
+        if (src.license(ch.id) != null && !pages.isEmpty()) items.add(new Item(s, HEAD, null, 0, 0, 0, 0));
         Item prev = null;
         PanelLayout.Tile prevTile = null;
         PanelLayout.Slice prevSlice = null;
@@ -395,7 +484,7 @@ public class CreationReaderActivity extends AppCompatActivity {
             CreationsDb.Page p = pages.get(i);
             List<PanelLayout.Tile> layout = airy ? CreationLayouts.of(p) : null;
             for (int t = 0; t < p.tiles.length; t++) {
-                File f = CreationsDb.tileFile(this, p.id, t);
+                File f = src.tileFile(p, t);
                 PanelLayout.Tile lay = layout != null ? layout.get(t) : null;
                 List<PanelLayout.Cut> cuts = lay != null ? lay.cuts : Collections.emptyList();
                 for (int si = 0; si <= cuts.size(); si++) {
@@ -452,23 +541,30 @@ public class CreationReaderActivity extends AppCompatActivity {
         if (s.nextResolved) return;
         s.nextResolved = true;
         if (s.index + 1 >= all.size()) return;
-        s.next = db.chapter(all.get(s.index + 1).id);
+        s.next = src.chapter(all.get(s.index + 1).id);
         if (s.next == null) return;
         List<File> files = new ArrayList<>();
-        for (CreationsDb.Page p : db.pages(s.next.id)) {
-            for (int t = 0; t < p.tiles.length; t++) files.add(CreationsDb.tileFile(this, p.id, t));
+        for (CreationsDb.Page p : src.pages(s.next.id)) {
+            for (int t = 0; t < p.tiles.length; t++) files.add(src.tileFile(p, t));
         }
         // la toute première planche est souvent un titre ou des crédits : on prend plus loin
         if (!files.isEmpty()) s.nextThumb = files.get(Math.min(files.size() - 1, files.size() / 4));
     }
 
-    /** Découpage d'un chapitre calculé en arrière-plan, puis on revérifie s'il faut l'accrocher. */
+    /**
+     * Chapitre préparé en arrière-plan (téléchargé s'il est en ligne, découpé en rythme aéré), puis on
+     * revérifie s'il faut l'accrocher. Un échec n'interrompt pas la lecture en cours.
+     */
     private void prepare(long chapterId) {
-        if (!airy || preparing.contains(chapterId) || CreationLayouts.ready(db.pages(chapterId))) return;
+        if (preparing.contains(chapterId) || src.ready(chapterId, airy)) return;
         preparing.add(chapterId);
         Context app = getApplicationContext();
-        IO.execute(() -> {
-            CreationLayouts.ensure(app, chapterId);
+        PREP.execute(() -> {
+            try {
+                src.prepare(app, chapterId, airy);
+            } catch (Exception ignored) {
+                // réessayé quand on arrivera au bout du chapitre
+            }
             runOnUiThread(() -> {
                 preparing.remove(chapterId);
                 if (!isDestroyed()) queueAppend();
@@ -498,7 +594,7 @@ public class CreationReaderActivity extends AppCompatActivity {
     private Seg appendAfter(Seg s) {
         resolveNext(s);
         if (s.next == null) return null;
-        if (airy && !CreationLayouts.ready(db.pages(s.next.id))) {
+        if (!src.ready(s.next.id, airy)) {
             prepare(s.next.id);
             return null;
         }
@@ -580,7 +676,7 @@ public class CreationReaderActivity extends AppCompatActivity {
     private void setCurrent(Seg s, boolean announce) {
         if (s == current) return;
         current = s;
-        ((TextView) findViewById(R.id.rdSeries)).setText(series != null ? series.title : "");
+        ((TextView) findViewById(R.id.rdSeries)).setText(src.seriesTitle());
         ((TextView) findViewById(R.id.rdChapter)).setText(s.ch.title);
         boolean hasPrev = s.index > 0, hasNext = s.index + 1 < all.size();
         findViewById(R.id.rdPrev).setEnabled(hasPrev);
@@ -665,7 +761,7 @@ public class CreationReaderActivity extends AppCompatActivity {
             s.finished = true;
             long id = s.ch.id;
             int tile = s.tileCount - 1;
-            IO.execute(() -> db.saveProgress(id, tile, 0, true));
+            IO.execute(() -> src.saveProgress(id, tile, 0, true));
         }
     }
 
@@ -685,7 +781,7 @@ public class CreationReaderActivity extends AppCompatActivity {
         boolean done = lm.findLastVisibleItemPosition() >= s.end();
         long id = s.ch.id;
         int tile = a[0], line = Math.max(0, a[1]);
-        IO.execute(() -> db.saveProgress(id, tile, line, done));
+        IO.execute(() -> src.saveProgress(id, tile, line, done));
     }
 
     private void showBars(boolean show) {
@@ -724,9 +820,9 @@ public class CreationReaderActivity extends AppCompatActivity {
         LinearLayout dots = v.findViewById(R.id.endDots);
         int total = Math.max(all.size(), s.index + 1);
         title.setText(s.ch.title);
-        sub.setText(s.tileCount == 0 ? "Pas encore de planches : ajoute-les depuis la liste des pages."
-                : "Chapitre " + (s.index + 1) + " sur " + total);
+        sub.setText(s.tileCount == 0 ? src.emptyText() : "Chapitre " + (s.index + 1) + " sur " + total);
         bindDots(dots, s.index, total);
+        bindCredits(v, src.license(s.ch.id));
 
         CreationsDb.Chapter nx = s.next;
         View card = v.findViewById(R.id.endNextCard);
@@ -740,8 +836,8 @@ public class CreationReaderActivity extends AppCompatActivity {
             ((TextView) v.findViewById(R.id.endNextTitle)).setText(nx.title);
             ((TextView) v.findViewById(R.id.endNextAvatar)).setText(String.valueOf(s.index + 2));
             ((TextView) v.findViewById(R.id.endNextBadge)).setText(nx.done ? "DÉJÀ LU" : nx.started() ? "EN COURS" : "À SUIVRE");
-            String state = nx.pages == 0 ? "Pas encore de planches"
-                    : nx.pages + (nx.pages > 1 ? " planches" : " planche");
+            String state = nx.pages == 0 ? (online != null ? "À télécharger" : "Pas encore de planches")
+                    : nx.pages + (nx.pages > 1 ? (online != null ? " pages" : " planches") : (online != null ? " page" : " planche"));
             ((TextView) v.findViewById(R.id.endNextMeta)).setText("Chapitre " + (s.index + 2) + " · " + state);
             CreationImages.load(s.nextThumb, 720, v.findViewById(R.id.endNextThumb));
             card.setOnClickListener(b -> goNext(s, true));
@@ -751,6 +847,66 @@ public class CreationReaderActivity extends AppCompatActivity {
         v.findViewById(R.id.endBack).setOnClickListener(b -> finish());
         // au bout de la série, assez de place pour remonter la carte au-dessus de la barre du bas
         v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), dp(nx != null ? 36 : 120));
+    }
+
+    /** Crédits du chapitre (sources en ligne) : qui l'a fait, sous quelle licence, et où demander un retrait. */
+    private void bindCredits(View v, LicenseMetadata lic) {
+        View box = v.findViewById(R.id.endCredits);
+        if (box == null) return;
+        box.setVisibility(lic != null ? View.VISIBLE : View.GONE);
+        if (lic == null) return;
+        ((TextView) v.findViewById(R.id.endCreditsText)).setText(creditsText(lic));
+        TextView license = v.findViewById(R.id.endLicense);
+        String more = lic.licenseUrl != null ? lic.licenseUrl : lic.sourceUrl;
+        license.setText(lic.licenseName != null ? "Licence " + lic.licenseName
+                : lic.sourceName != null ? "Via " + lic.sourceName : "Source");
+        license.setVisibility(more != null ? View.VISIBLE : View.GONE);
+        license.setOnClickListener(b -> openUrl(more));
+        // licence libre : crédits complets de l'épisode ; éditeur : son site
+        boolean open = lic.basis == LicenseMetadata.Basis.OPEN_LICENSE;
+        LicenseMetadata.Credit c = credit(lic, open ? 1 : 0);
+        String detail = c != null ? c.url : null;
+        TextView all = v.findViewById(R.id.endAllCredits);
+        all.setText(open ? "Crédits complets" : "Site de l'éditeur");
+        all.setVisibility(detail != null ? View.VISIBLE : View.GONE);
+        all.setOnClickListener(b -> openUrl(detail));
+        TextView takedown = v.findViewById(R.id.endTakedown);
+        String contact = src.takedownContact();
+        takedown.setVisibility(contact != null ? View.VISIBLE : View.GONE);
+        takedown.setOnClickListener(b -> openUrl(contact));
+    }
+
+    private static LicenseMetadata.Credit credit(LicenseMetadata lic, int i) {
+        return i < lic.credits.size() ? lic.credits.get(i) : null;
+    }
+
+    /** « Dessin et scénario : David Revoy », une ligne par crédit, puis la note (modifications…). */
+    static String creditsText(LicenseMetadata lic) {
+        StringBuilder sb = new StringBuilder();
+        for (LicenseMetadata.Credit c : lic.credits) sb.append(sb.length() > 0 ? "\n" : "").append(c);
+        if (lic.note != null && lic.basis == LicenseMetadata.Basis.OPEN_LICENSE) sb.append("\n").append(lic.note);
+        return sb.toString();
+    }
+
+    private void openUrl(String url) {
+        if (url == null) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(this, "Aucune appli pour ouvrir ce lien", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Carte qui ouvre un chapitre en ligne : titre, crédits en une ligne, licence. */
+    private void bindHead(View v, Seg s) {
+        LicenseMetadata lic = src.license(s.ch.id);
+        ((TextView) v.findViewById(R.id.headTitle)).setText(s.ch.title);
+        ((TextView) v.findViewById(R.id.headSeries)).setText(src.seriesTitle());
+        ((TextView) v.findViewById(R.id.headCredits)).setText(lic != null ? lic.attribution() : "");
+        TextView pill = v.findViewById(R.id.headLicense);
+        pill.setText(lic == null ? "" : lic.basis == LicenseMetadata.Basis.OPEN_LICENSE ? "Licence libre"
+                : lic.basis == LicenseMetadata.Basis.RIGHTS_HOLDER ? "Publié par l'éditeur" : "");
+        pill.setVisibility(pill.getText().length() > 0 ? View.VISIBLE : View.GONE);
     }
 
     /** Un trait par chapitre (ou par groupe de chapitres au-delà de {@link #MAX_DOTS}), allumés jusqu'à celui-ci. */
@@ -990,11 +1146,13 @@ public class CreationReaderActivity extends AppCompatActivity {
                 v = new TileView(parent.getContext());
             } else if (type == GAP) {
                 v = new GapView(parent.getContext());
+            } else if (type == HEAD) {
+                v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_reader_credits, parent, false);
             } else {
                 v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_creation_end, parent, false);
                 Anim.pressAll(v);
             }
-            if (type != END) {
+            if (type == TILE || type == GAP) {
                 v.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT));
             }
@@ -1009,6 +1167,8 @@ public class CreationReaderActivity extends AppCompatActivity {
                 TileView v = (TileView) h.itemView;
                 v.bind(it);
                 CreationImages.load(it.file, it.width, v);
+            } else if (it.kind == HEAD) {
+                bindHead(h.itemView, it.seg);
             } else if (it.kind == GAP) {
                 if (it.to == null && position + 1 < items.size() && items.get(position + 1).kind == TILE) {
                     it.to = items.get(position + 1);

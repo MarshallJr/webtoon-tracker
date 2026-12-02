@@ -128,6 +128,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.homeStatsLink).setOnClickListener(v -> showPage(PAGE_ACTIVITY));
         findViewById(R.id.libRhythm).setOnClickListener(v -> showPage(PAGE_ACTIVITY));
         findViewById(R.id.libCreations).setOnClickListener(v -> CreationsActivity.open(this));
+        findViewById(R.id.libReadHere).setOnClickListener(v -> ReadHereActivity.open(this));
         findViewById(R.id.homeSeeAll).setOnClickListener(v -> showPage(PAGE_LIBRARY));
         findViewById(R.id.resumeMore).setOnClickListener(v -> showPage(PAGE_LIBRARY));
         setupHomeDiscovery();
