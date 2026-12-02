@@ -75,7 +75,7 @@ public class MarksTest {
         db.insertRead("Sauvegarde", 7, System.currentTimeMillis(), "test", null);
         db.setMark("Sauvegarde", "trash");
         String json = BackupManager.toJson(ctx);
-        assertTrue(json.contains("\"mark\":\"trash\""));
+        assertTrue(json.matches("(?s).*\"mark\"\\s*:\\s*\"trash\".*"));
         db.deleteSeries("Sauvegarde");
         assertNull(series("Sauvegarde"));
         File f = new File(ctx.getCacheDir(), "sauvegarde.json");
