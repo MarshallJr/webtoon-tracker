@@ -6,6 +6,10 @@ public final class SeriesRef {
     public String author, description, coverUrl, url, language;
     /** Éditeur qui publie la série sur la source (MangaDex : groupe validé). */
     public String publisher;
+    /** Note publique sur 100 (0 : inconnue). */
+    public int score;
+    /** Chapitres lisibles dans l'appli (0 : pas encore compté). */
+    public int chapters;
     /** Droits valables pour toute la série (licence libre…), null : chapitre par chapitre. */
     public LicenseMetadata license;
 

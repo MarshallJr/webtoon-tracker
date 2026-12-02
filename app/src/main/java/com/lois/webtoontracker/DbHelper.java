@@ -17,7 +17,7 @@ import java.util.TreeSet;
 public class DbHelper extends SQLiteOpenHelper {
 
     private static final String DB_NAME = "webtoons.db";
-    private static final int DB_VERSION = 11;
+    private static final int DB_VERSION = 12;
     private static DbHelper instance;
 
     public static synchronized DbHelper get(Context ctx) {
@@ -51,6 +51,12 @@ public class DbHelper extends SQLiteOpenHelper {
         upgradeTo9(db);
         upgradeTo10(db);
         upgradeTo11(db);
+        upgradeTo12(db);
+    }
+
+    /** v12 : label posé d'un appui long dans la bibliothèque (Top, Bien, Bof, Trash, À lire…), voir {@link Marks}. */
+    private void upgradeTo12(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE series_meta ADD COLUMN mark TEXT");
     }
 
     /** v11 : « Ma liste à lire » (séries repérées dans Découvrir), identifiées par leur numéro AniList. */
@@ -178,6 +184,7 @@ public class DbHelper extends SQLiteOpenHelper {
         if (oldV < 9) upgradeTo9(db);
         if (oldV < 10) upgradeTo10(db);
         if (oldV < 11) upgradeTo11(db);
+        if (oldV < 12) upgradeTo12(db);
     }
 
     // ------------------------------------------------------------------ Modèles
@@ -189,6 +196,8 @@ public class DbHelper extends SQLiteOpenHelper {
         public final long lastReadAt;
         public final String tags;
         public int score; // note publique /100 (AniList), 0 = inconnue
+        /** Label de la bibliothèque ({@link Marks}), null : aucun. */
+        public String mark;
 
         Series(String title, double lastChapter, int count, long lastReadAt, String tags) {
             this.title = title;
@@ -231,6 +240,8 @@ public class DbHelper extends SQLiteOpenHelper {
         /** « Langues & sources » activé pour cette série, et dernière recherche des éditions. */
         public boolean editionsOn;
         public long editionsAt;
+        /** Label de la bibliothèque ({@link Marks}), null : aucun. */
+        public String mark;
     }
 
     /** Un chapitre disponible quelque part (site + langue). */
@@ -391,12 +402,13 @@ public class DbHelper extends SQLiteOpenHelper {
     public List<Series> getSeries() {
         List<Series> out = new ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT r.title, MAX(r.chapter), COUNT(*), MAX(r.read_at) AS last, m.tags, m.score FROM reads r " +
+                "SELECT r.title, MAX(r.chapter), COUNT(*), MAX(r.read_at) AS last, m.tags, m.score, m.mark FROM reads r " +
                         "LEFT JOIN series_meta m ON m.title = r.title COLLATE NOCASE " +
                         "GROUP BY r.title COLLATE NOCASE ORDER BY last DESC", null)) {
             while (c.moveToNext()) {
                 Series se = new Series(c.getString(0), c.getDouble(1), c.getInt(2), c.getLong(3), c.getString(4));
                 se.score = c.isNull(5) ? 0 : c.getInt(5);
+                se.mark = c.isNull(6) ? null : c.getString(6);
                 out.add(se);
             }
         }
@@ -522,6 +534,7 @@ public class DbHelper extends SQLiteOpenHelper {
                 m.follow = m.follow || a.follow;
                 if (m.rating == 0) m.rating = a.rating;
                 if (m.note == null) m.note = a.note;
+                if (m.mark == null) m.mark = a.mark;
                 if (m.detailsJson == null) {
                     m.detailsJson = a.detailsJson;
                     m.detailsAt = a.detailsAt;
@@ -544,7 +557,7 @@ public class DbHelper extends SQLiteOpenHelper {
     public Meta getMeta(String title) {
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT title, tags, last_url, last_pkg, title_no, rss_base, rss_last_ep, mdx_id, mu_id, notified_ch, " +
-                        "follow, rating, note, details_json, details_at, score, editions_on, editions_at FROM series_meta " +
+                        "follow, rating, note, details_json, details_at, score, editions_on, editions_at, mark FROM series_meta " +
                         "WHERE title = ? COLLATE NOCASE", new String[]{title})) {
             if (!c.moveToFirst()) return null;
             Meta m = new Meta();
@@ -566,6 +579,7 @@ public class DbHelper extends SQLiteOpenHelper {
             m.score = c.getInt(15);
             m.editionsOn = c.getInt(16) == 1;
             m.editionsAt = c.getLong(17);
+            m.mark = c.isNull(18) ? null : c.getString(18);
             return m;
         }
     }
@@ -601,6 +615,7 @@ public class DbHelper extends SQLiteOpenHelper {
         v.put("score", m.score);
         v.put("editions_on", m.editionsOn ? 1 : 0);
         v.put("editions_at", m.editionsAt);
+        v.put("mark", Marks.clean(m.mark));
         db.insertWithOnConflict("series_meta", null, v, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
@@ -629,6 +644,13 @@ public class DbHelper extends SQLiteOpenHelper {
             m.rssBase = r.rssBase;
             m.rssLastEp = 0;
         }
+        saveMeta(m);
+    }
+
+    /** Pose (ou retire, avec null) le label d'une série. */
+    public synchronized void setMark(String title, String mark) {
+        Meta m = metaOrNew(title);
+        m.mark = Marks.clean(mark);
         saveMeta(m);
     }
 

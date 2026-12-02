@@ -51,54 +51,23 @@
 
             <TextView
                 style="@style/ReadSection"
-                android:text="LICENCE LIBRE" />
-
-            <LinearLayout
-                android:id="@+id/rhPepper"
-                style="@style/ReadCard">
-
-                <ImageView
-                    android:id="@+id/rhPepperCover"
-                    style="@style/ReadCover"
-                    android:contentDescription="@null" />
-
-                <LinearLayout style="@style/ReadTexts">
-
-                    <TextView
-                        style="@style/ReadTitle"
-                        android:text="Pepper&amp;Carrot" />
-
-                    <TextView
-                        style="@style/ReadSub"
-                        android:text="David Revoy · CC BY 4.0 · en français" />
-
-                    <TextView
-                        style="@style/ReadSub"
-                        android:layout_marginTop="4dp"
-                        android:text="Une jeune sorcière et son chat, en épisodes complets"
-                        android:textColor="@color/text_faint" />
-                </LinearLayout>
-
-                <ImageView style="@style/ReadArrow" />
-            </LinearLayout>
-
-            <TextView
-                style="@style/ReadSection"
-                android:text="PUBLIÉS PAR LEUR ÉDITEUR · VIA MANGADEX" />
+                android:text="À LIRE ICI" />
 
             <TextView
                 android:id="@+id/rhMdStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="Chargement…"
+                android:layout_marginTop="4dp"
+                android:text="Chargement des séries…"
                 android:textColor="@color/text_soft"
                 android:textSize="13sp" />
 
+            <!-- Grille de cartes, 3 par rangée (4 sur grand écran), remplie par ReadHereActivity -->
             <LinearLayout
-                android:id="@+id/rhMdList"
+                android:id="@+id/rhGrid"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
                 android:orientation="vertical" />
 
             <TextView

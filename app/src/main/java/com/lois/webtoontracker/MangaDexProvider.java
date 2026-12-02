@@ -131,6 +131,78 @@ final class MangaDexProvider implements CatalogProvider, ChapterProvider, Reader
         return out;
     }
 
+    /** Note bayésienne MangaDex (sur 10) de chaque série, ramenée sur 100 ; une requête par lot de 100. */
+    Map<String, Integer> scores(List<String> ids) throws ProviderException {
+        Map<String, Integer> out = new HashMap<>();
+        for (int from = 0; from < ids.size(); from += 100) {
+            StringBuilder u = new StringBuilder(MangaDex.API).append("/statistics/manga?");
+            List<String> part = ids.subList(from, Math.min(ids.size(), from + 100));
+            boolean any = false;
+            for (String id : part) {
+                if (!UUID_RE.matcher(id).matches()) continue;
+                u.append(any ? "&" : "").append("manga%5B%5D=").append(id);
+                any = true;
+            }
+            if (!any) continue;
+            JSONObject st = json(u.toString()).optJSONObject("statistics");
+            if (st == null) continue;
+            for (String id : part) {
+                JSONObject one = st.optJSONObject(id);
+                JSONObject r = one != null ? one.optJSONObject("rating") : null;
+                double b = r == null || r.isNull("bayesian") ? 0 : r.optDouble("bayesian", 0);
+                if (b > 0 && !Double.isNaN(b)) out.put(id, (int) Math.round(Math.min(10, b) * 10));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Chapitres lisibles ici, par série : on parcourt une fois les chapitres de chaque éditeur validé (100 par
+     * requête) avec les mêmes règles que {@link #classify}, et on compte les numéros distincts.
+     */
+    Map<String, Integer> readableChapterCounts() throws ProviderException {
+        ReadingRules r = rules();
+        Map<String, java.util.Set<String>> per = new HashMap<>();
+        for (ReadingRules.Allowed g : r.mangadexGroups) {
+            int total = Integer.MAX_VALUE;
+            for (int offset = 0; offset < total && offset + 100 <= 10_000; offset += 100) {
+                JSONObject res = json(MangaDex.API + "/chapter?groups%5B%5D=" + g.id + "&limit=100&offset=" + offset
+                        + "&translatedLanguage%5B%5D=fr&translatedLanguage%5B%5D=en&includes%5B%5D=scanlation_group"
+                        + RATINGS + "&contentRating%5B%5D=erotica&includeExternalUrl=0&includeEmptyPages=0"
+                        + "&includeFuturePublishAt=0&includeUnavailable=0&order%5BcreatedAt%5D=asc");
+                total = res.optInt("total", 0);
+                JSONArray data = res.optJSONArray("data");
+                if (data == null || data.length() == 0) break;
+                for (int i = 0; i < data.length(); i++) {
+                    JSONObject ch = data.optJSONObject(i);
+                    String manga = relId(ch, "manga");
+                    if (manga == null) continue;
+                    ChapterRef c = classify(manga, ch, r);
+                    if (c == null || !c.license.readableInApp()) continue;
+                    java.util.Set<String> nums = per.get(manga);
+                    if (nums == null) per.put(manga, nums = new java.util.HashSet<>());
+                    nums.add(c.number != null ? c.number : c.id);
+                }
+            }
+        }
+        Map<String, Integer> out = new HashMap<>();
+        for (Map.Entry<String, java.util.Set<String>> e : per.entrySet()) out.put(e.getKey(), e.getValue().size());
+        return out;
+    }
+
+    private static String relId(JSONObject o, String type) {
+        JSONArray rel = o == null ? null : o.optJSONArray("relationships");
+        if (rel == null) return null;
+        for (int i = 0; i < rel.length(); i++) {
+            JSONObject x = rel.optJSONObject(i);
+            if (x != null && type.equals(x.optString("type"))) {
+                String id = x.optString("id", "");
+                return UUID_RE.matcher(id).matches() ? id : null;
+            }
+        }
+        return null;
+    }
+
     private List<SeriesRef> seriesList(JSONObject res) {
         List<SeriesRef> out = new ArrayList<>();
         JSONArray data = res.optJSONArray("data");

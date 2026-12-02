@@ -71,6 +71,7 @@ public final class BackupManager {
             o.put("editions", m.editionsOn);
             o.put("rating", m.rating);
             o.put("note", m.note == null ? "" : m.note);
+            if (m.mark != null) o.put("mark", m.mark);
             metas.put(o);
         }
 
@@ -164,6 +165,7 @@ public final class BackupManager {
                 if (o.optBoolean("editions", false)) m.editionsOn = true;   // « Langues & sources »
                 if (m.rating == 0) m.rating = o.optInt("rating", 0);
                 if (m.note == null || m.note.isEmpty()) m.note = emptyToNull(o.optString("note"));
+                if (m.mark == null) m.mark = Marks.clean(o.optString("mark", null));
                 db.saveMeta(m);
             }
         }

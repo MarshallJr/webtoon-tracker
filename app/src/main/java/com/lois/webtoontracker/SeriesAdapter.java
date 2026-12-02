@@ -35,6 +35,7 @@ public class SeriesAdapter extends RecyclerView.Adapter<SeriesAdapter.VH> {
     private final List<DbHelper.Series> shown = new ArrayList<>();
     private String query = "";
     private String tag = null; // null = toutes
+    private String mark = null; // label ({@link Marks}) ; null = tous
     private java.util.Map<String, Double> newChapters = new java.util.HashMap<>();
 
     public void setOnPlay(OnSeries l) {
@@ -140,8 +141,14 @@ public class SeriesAdapter extends RecyclerView.Adapter<SeriesAdapter.VH> {
         applyFilter();
     }
 
+    /** Seulement les séries portant ce label (null : toutes). */
+    public void filterMark(String m) {
+        mark = m;
+        applyFilter();
+    }
+
     public boolean isFiltering() {
-        return !query.isEmpty() || tag != null || onlyFollowed || onlyNew;
+        return !query.isEmpty() || tag != null || mark != null || onlyFollowed || onlyNew;
     }
 
     private void applyFilter() {
@@ -153,6 +160,7 @@ public class SeriesAdapter extends RecyclerView.Adapter<SeriesAdapter.VH> {
                 for (String t : Titles.splitTags(s.tags)) if (t.equalsIgnoreCase(tag)) has = true;
                 if (!has) continue;
             }
+            if (mark != null && !mark.equals(s.mark)) continue;
             String k = s.title.toLowerCase(Locale.ROOT);
             if (onlyNew && !newChapters.containsKey(k)) continue;
             if (onlyFollowed && !followed.contains(k)) continue;
@@ -200,6 +208,8 @@ public class SeriesAdapter extends RecyclerView.Adapter<SeriesAdapter.VH> {
         TextView rating = v.findViewById(R.id.rating);
         rating.setVisibility(s.score > 0 ? View.VISIBLE : View.GONE);
         if (s.score > 0) rating.setText("★ " + formatScore(s.score));
+        TextView pill = v.findViewById(R.id.markPill);
+        if (pill != null) Marks.bindPill(pill, s.mark);
         CharSequence when = DateUtils.getRelativeTimeSpanString(
                 s.lastReadAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS);
         ((TextView) v.findViewById(R.id.subtitle)).setText("Chapitre " + Detector.formatChapter(s.lastChapter) + " · " + when);

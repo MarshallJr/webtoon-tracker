@@ -56,6 +56,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView backupStatusView; // dans la boîte Réglages quand elle est ouverte
     private ActivityResultLauncher<String> notifPermission;
     private String selectedTag = null;
+    private String selectedMark = null;   // label filtré dans la bibliothèque ({@link Marks})
     private List<List<String>> duplicates = new java.util.ArrayList<>();
 
     private final BroadcastReceiver updateReceiver = new BroadcastReceiver() {
@@ -101,7 +102,7 @@ public class MainActivity extends AppCompatActivity {
 
         RecyclerView list = findViewById(R.id.seriesList);
         list.setLayoutManager(new LinearLayoutManager(this));
-        adapter = new SeriesAdapter(s -> DetailActivity.open(this, s.title), this::confirmDeleteSeries);
+        adapter = new SeriesAdapter(s -> DetailActivity.open(this, s.title), this::showSeriesActions);
         adapter.setOnPlay(s -> Resume.open(this, s.title));
         list.setAdapter(adapter);
 
@@ -405,6 +406,7 @@ public class MainActivity extends AppCompatActivity {
     private static final class HomeData {
         List<DbHelper.Series> series;
         final java.util.Set<String> tags = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        final java.util.Set<String> marks = new java.util.HashSet<>();   // labels utilisés
         java.util.LinkedHashMap<String, List<DbHelper.Release>> updates;
         final java.util.Map<String, Double> fresh = new java.util.HashMap<>();
         List<List<String>> duplicates;
@@ -420,6 +422,7 @@ public class MainActivity extends AppCompatActivity {
         List<String> titles = new java.util.ArrayList<>();
         for (DbHelper.Series s : d.series) {
             d.tags.addAll(Titles.splitTags(s.tags));
+            if (Marks.of(s.mark) != null) d.marks.add(s.mark);
             titles.add(s.title);
         }
         d.updates = groupedUpdates(ctx, null);
@@ -469,7 +472,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             adapter.setData(d.series);
             adapter.setNewChapters(d.fresh);
-            buildTagChips(d.tags);
+            buildTagChips(d.tags, d.marks);
             bindUpdates(d.updates);
             bindDuplicates(d.duplicates);
             Anim.count(statSeries, d.series.size());
@@ -673,7 +676,7 @@ public class MainActivity extends AppCompatActivity {
             DbHelper.Series s = series.get(i);
             View card = getLayoutInflater().inflate(R.layout.item_series, recent, false);
             SeriesAdapter.bindCard(card, s, fresh.get(s.title.toLowerCase(Locale.ROOT)),
-                    x -> DetailActivity.open(this, x.title), this::confirmDeleteSeries, x -> Resume.open(this, x.title));
+                    x -> DetailActivity.open(this, x.title), this::showSeriesActions, x -> Resume.open(this, x.title));
             recent.addView(card);
             Anim.pressAll(card);
         }
@@ -1121,26 +1124,63 @@ public class MainActivity extends AppCompatActivity {
     private static final String[] SUGGESTED_TAGS = {"Action", "Fantasy", "Romance", "Comédie", "Drame",
             "Murim", "Isekai", "Thriller", "Horreur", "Sport", "Slice of life", "En cours", "Terminé", "Favori ⭐"};
 
-    private void buildTagChips(java.util.Set<String> tags) {
+    /**
+     * Puces de filtre de la bibliothèque : « Tout », puis les labels utilisés (avec leur couleur), puis tes
+     * tags. Un seul choix à la fois.
+     */
+    private void buildTagChips(java.util.Set<String> tags, java.util.Set<String> marks) {
         com.google.android.material.chip.ChipGroup group = findViewById(R.id.tagChips);
-        findViewById(R.id.tagScroll).setVisibility(tags.isEmpty() ? View.GONE : View.VISIBLE);
+        findViewById(R.id.tagScroll).setVisibility(tags.isEmpty() && marks.isEmpty() ? View.GONE : View.VISIBLE);
         if (selectedTag != null && !tags.contains(selectedTag)) {
             selectedTag = null;
             adapter.filterTag(null);
         }
+        if (selectedMark != null && !marks.contains(selectedMark)) {
+            selectedMark = null;
+            adapter.filterMark(null);
+        }
         group.setOnCheckedStateChangeListener(null);
         group.removeAllViews();
-        group.addView(makeChip(group, "Tout", selectedTag == null));
+        group.addView(makeChip(group, "Tout", selectedTag == null && selectedMark == null));
+        java.util.Map<Integer, String> markChips = new java.util.HashMap<>();
+        for (Marks.Mark m : Marks.ALL) {
+            if (!marks.contains(m.key)) continue;
+            com.google.android.material.chip.Chip c = makeMarkChip(group, m, m.key.equals(selectedMark));
+            markChips.put(c.getId(), m.key);
+            group.addView(c);
+        }
         for (String t : tags) group.addView(makeChip(group, t, t.equalsIgnoreCase(selectedTag == null ? "" : selectedTag)));
         Anim.pressAll(group);
         group.setOnCheckedStateChangeListener((g, ids) -> {
             if (ids.isEmpty()) return;
+            String mark = markChips.get(ids.get(0));
             com.google.android.material.chip.Chip c = g.findViewById(ids.get(0));
             String label = c.getText().toString();
-            selectedTag = "Tout".equals(label) ? null : label;
+            selectedMark = mark;
+            selectedTag = mark != null || "Tout".equals(label) ? null : label;
+            adapter.filterMark(selectedMark);
             adapter.filterTag(selectedTag);
             updateEmpty();
         });
+    }
+
+    /** Puce d'un label : point de couleur, et teinte du label une fois choisie. */
+    private com.google.android.material.chip.Chip makeMarkChip(ViewGroup parent, Marks.Mark m, boolean checked) {
+        com.google.android.material.chip.Chip c = makeChip(parent, m.label, checked);
+        float d = getResources().getDisplayMetrics().density;
+        c.setChipIcon(Marks.dot(m.color, d));
+        c.setChipIconVisible(true);
+        c.setChipIconSize(10 * d);
+        c.setIconStartPadding(2 * d);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        int bg = ContextCompat.getColor(this, R.color.card_bg);
+        c.setChipBackgroundColor(new android.content.res.ColorStateList(states,
+                new int[]{Marks.blend(m.color, bg, 0.72f), 0xFF15121F}));
+        c.setChipStrokeColor(new android.content.res.ColorStateList(states,
+                new int[]{m.color, 0x33A78BFA}));
+        c.setTextColor(new android.content.res.ColorStateList(states,
+                new int[]{m.color, ContextCompat.getColor(this, R.color.text_main)}));
+        return c;
     }
 
     private com.google.android.material.chip.Chip makeChip(ViewGroup parent, String label, boolean checked) {
@@ -1284,6 +1324,37 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // ------------------------------------------------------------------ Dialogues
+
+    /** Appui long sur une série : un label (touche-le à nouveau pour l'enlever) ou la suppression. */
+    private void showSeriesActions(DbHelper.Series s) {
+        BottomSheetDialog sheet = new BottomSheetDialog(this);
+        View content = getLayoutInflater().inflate(R.layout.sheet_series_actions, null);
+        SeriesAdapter.bindCover(content.findViewById(R.id.saAvatar), content.findViewById(R.id.saCover), s.title);
+        ((TextView) content.findViewById(R.id.saTitle)).setText(s.title);
+        ((TextView) content.findViewById(R.id.saSub)).setText(s.count + (s.count > 1 ? " chapitres lus" : " chapitre lu")
+                + " · Ch. " + Detector.formatChapter(s.lastChapter));
+        ((TextView) content.findViewById(R.id.saHint)).setText(s.mark == null
+                ? "Visible sur la carte, et pour filtrer ta bibliothèque."
+                : "Touche le label choisi pour l'enlever.");
+        com.google.android.material.chip.ChipGroup group = content.findViewById(R.id.saMarks);
+        for (Marks.Mark m : Marks.ALL) {
+            com.google.android.material.chip.Chip c = makeMarkChip(group, m, m.key.equals(s.mark));
+            c.setOnClickListener(v -> {
+                String next = m.key.equals(s.mark) ? null : m.key;
+                DbHelper.get(this).setMark(s.title, next);
+                sheet.dismiss();
+                refresh();
+            });
+            group.addView(c);
+        }
+        content.findViewById(R.id.saDelete).setOnClickListener(v -> {
+            sheet.dismiss();
+            confirmDeleteSeries(s);
+        });
+        Anim.pressAll(content);
+        sheet.setContentView(content);
+        sheet.show();
+    }
 
     private void confirmDeleteSeries(DbHelper.Series s) {
         new MaterialAlertDialogBuilder(this)

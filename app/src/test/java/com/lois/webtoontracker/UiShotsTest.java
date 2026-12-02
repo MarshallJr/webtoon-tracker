@@ -1,5 +1,6 @@
 package com.lois.webtoontracker;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 
 import android.app.Dialog;
@@ -54,6 +55,45 @@ public class UiShotsTest {
         Shots.idle(1500);
         Shots.screen(a, "phone_library");
         Shots.page(a.findViewById(R.id.pageLibrary), "phone_library_full", 0xFF000000);
+    }
+
+    @Test
+    public void libraryLongPressLabelsAndFilters() throws Exception {
+        MainActivity a = main();
+        a.findViewById(R.id.navLibrary).performClick();
+        Shots.idle(1500);
+        androidx.recyclerview.widget.RecyclerView list = a.findViewById(R.id.seriesList);
+        View first = list.getLayoutManager().findViewByPosition(2);   // une série sans label
+        assertNotNull(first);
+        String title = ((android.widget.TextView) first.findViewById(R.id.title)).getText().toString();
+        first.performLongClick();
+        Shots.idle(800);
+        Dialog d = ShadowDialog.getLatestDialog();
+        assertNotNull("panneau de l'appui long", d);
+        com.google.android.material.chip.ChipGroup marks = d.findViewById(R.id.saMarks);
+        assertEquals(Marks.ALL.size(), marks.getChildCount());
+        Shots.dialog(d, a, "phone_library_longpress");
+        marks.getChildAt(3).performClick();   // Trash
+        Shots.idle(1200);
+        DbHelper.Series s = null;
+        for (DbHelper.Series x : DbHelper.get(ctx).getSeries()) if (x.title.equals(title)) s = x;
+        assertEquals("trash", s.mark);
+        Shots.screen(a, "phone_library_marked");
+
+        com.google.android.material.chip.ChipGroup chips = a.findViewById(R.id.tagChips);
+        com.google.android.material.chip.Chip top = null;
+        for (int i = 0; i < chips.getChildCount(); i++) {
+            com.google.android.material.chip.Chip c = (com.google.android.material.chip.Chip) chips.getChildAt(i);
+            if ("Top".contentEquals(c.getText())) top = c;
+        }
+        assertNotNull("puce de filtre Top", top);
+        top.performClick();
+        Shots.idle(800);
+        for (int i = 0; i < list.getAdapter().getItemCount(); i++) {
+            View v = list.getLayoutManager().findViewByPosition(i);
+            if (v != null) assertEquals("Top", ((android.widget.TextView) v.findViewById(R.id.markPill)).getText().toString());
+        }
+        Shots.screen(a, "phone_library_filter_top");
     }
 
     @Test

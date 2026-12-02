@@ -147,7 +147,8 @@ public class ProviderReaderTest {
         }
         ReadingRulesStore.setForTests(ReadingProvidersTest.rules(null));
         ReadingProviders.setForTests(new ProviderRegistry().register(fake)
-                .register(new MangaDexProvider(ctx, url -> MANGA_LIST)));
+                .register(new MangaDexProvider(ctx, ProviderReaderTest::mangadex)));
+        ReadHereActivity.clearCache(ctx);
     }
 
     @After
@@ -163,6 +164,28 @@ public class ProviderReaderTest {
 
     static final String MANGA_LIST = "{\"result\":\"ok\",\"data\":[" + manga(1, "Sally Sinclair") + "," + manga(2, "Winter Moon")
             + "," + manga(3, "Everywhere & Nowhere") + "],\"total\":3}";
+
+    /** MangaDex d'essai : notes, chapitres des éditeurs validés, sinon la liste des séries. */
+    static String mangadex(String url) {
+        if (url.contains("/statistics/manga")) {
+            return "{\"result\":\"ok\",\"statistics\":{\"" + ReadingProvidersTest.uuid(1)
+                    + "\":{\"rating\":{\"bayesian\":8.43}},\"" + ReadingProvidersTest.uuid(2)
+                    + "\":{\"rating\":{\"bayesian\":null}}}}";
+        }
+        if (url.contains("/chapter?")) {
+            return "{\"result\":\"ok\",\"total\":3,\"data\":[" + sweep(11, "1", 1) + "," + sweep(12, "2", 1) + ","
+                    + sweep(13, "1", 2) + "]}";
+        }
+        return MANGA_LIST;
+    }
+
+    static String sweep(int id, String num, int manga) {
+        return "{\"id\":\"" + ReadingProvidersTest.uuid(id) + "\",\"type\":\"chapter\",\"attributes\":{\"chapter\":\""
+                + num + "\",\"translatedLanguage\":\"en\",\"pages\":12,\"externalUrl\":null},\"relationships\":["
+                + "{\"id\":\"" + ReadingProvidersTest.uuid(manga) + "\",\"type\":\"manga\"},{\"id\":\""
+                + ReadingProvidersTest.EDITOR + "\",\"type\":\"scanlation_group\",\"attributes\":{\"name\":"
+                + "\"Merryweather Media\",\"official\":true,\"exLicensed\":false}}]}";
+    }
 
     static String manga(int n, String title) {
         return "{\"id\":\"" + ReadingProvidersTest.uuid(n) + "\",\"type\":\"manga\",\"attributes\":{\"title\":{\"en\":\""
@@ -254,14 +277,33 @@ public class ProviderReaderTest {
     }
 
     @Test
-    public void readHereListsValidatedPublishers() throws Exception {
+    public void readHereShowsAGridWithScoresAndChapterCounts() throws Exception {
         ActivityController<ReadHereActivity> c = Robolectric.buildActivity(ReadHereActivity.class,
                 new android.content.Intent(ctx, ReadHereActivity.class)).setup();
-        Shots.idle(1500);
+        Shots.idle(2500);
         ReadHereActivity a = c.get();
-        LinearLayout md = a.findViewById(R.id.rhMdList);
-        assertEquals("3 séries, dédoublonnées entre les éditeurs validés", 3, md.getChildCount());
+        assertEquals("téléphone : 3 cartes par rangée", 3, a.columns());
+        LinearLayout grid = a.findViewById(R.id.rhGrid);
+        assertEquals("Pepper&Carrot + 3 séries = 2 rangées", 2, grid.getChildCount());
+        LinearLayout row1 = (LinearLayout) grid.getChildAt(0);
+        assertEquals(3, row1.getChildCount());
+        assertEquals("Pepper&Carrot", text(row1.getChildAt(0), R.id.rcTitle));
+        assertEquals("Libre", text(row1.getChildAt(0), R.id.rcBadge));
+        View sally = row1.getChildAt(1);
+        assertEquals("Sally Sinclair", text(sally, R.id.rcTitle));
+        assertEquals("8,4", text(sally, R.id.rcScore));
+        assertEquals("2 chapitres", text(sally, R.id.rcMeta));
+        View winter = row1.getChildAt(2);
+        assertEquals(View.GONE, winter.findViewById(R.id.rcScore).getVisibility());
+        assertEquals("1 chapitre", text(winter, R.id.rcMeta));
+        LinearLayout row2 = (LinearLayout) grid.getChildAt(1);
+        assertEquals("1 carte + 2 places vides", 3, row2.getChildCount());
+        assertEquals("pas encore compté : l'éditeur", "Merryweather Media", text(row2.getChildAt(0), R.id.rcMeta));
         Shots.screen(a, "read_here");
         c.pause().stop().destroy();
+    }
+
+    private static String text(View v, int id) {
+        return ((TextView) v.findViewById(id)).getText().toString();
     }
 }

@@ -45,6 +45,14 @@
                 android:scaleType="centerCrop"
                 android:visibility="gone"
                 app:shapeAppearanceOverlay="@style/RoundedThumb" />
+
+            <!-- Label posé d'un appui long (Top, Bien, Bof, Trash, À lire…), en bas de la couverture -->
+            <TextView
+                android:id="@+id/markPill"
+                style="@style/MarkPill"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="5dp"
+                android:visibility="gone" />
         </FrameLayout>
 
         <LinearLayout

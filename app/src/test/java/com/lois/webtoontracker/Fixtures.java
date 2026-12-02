@@ -68,6 +68,10 @@ final class Fixtures {
             else Covers.save(ctx, t, cover(i, t, 460, 650));
         }
         Progress.save(ctx, TITLES[0], LAST[0], 0.72f);   // « arrêté à 72 % » sur la carte Reprendre
+        db.setMark(TITLES[0], "top");      // labels posés d'un appui long
+        db.setMark(TITLES[1], "bien");
+        db.setMark(TITLES[3], "bof");
+        db.setMark(TITLES[4], "alire");
         for (int i : new int[]{0, 2, 5}) {
             DbHelper.Release r = new DbHelper.Release();
             r.title = TITLES[i];
