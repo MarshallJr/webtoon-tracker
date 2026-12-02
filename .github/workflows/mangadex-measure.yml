@@ -17,12 +17,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Mesure
         run: |
-          python3 tools/measure_official.py
-          cat mangadex-official.md >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/verify_sources.py
       - name: Publier sur measure-out
         if: always()
         run: |
-          mkdir -p /tmp/o && cp mangadex-official.* /tmp/o/ 2>/dev/null || true
+          mkdir -p /tmp/o && cp verify.md /tmp/o/ 2>/dev/null || true
           cd /tmp/o && git init -q && git checkout -q -b measure-out && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "mesure ${{ github.sha }}"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" measure-out
