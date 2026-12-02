@@ -425,7 +425,7 @@ public class CreationsTest {
         Shots.idle(400);
         RecyclerView list = c.get().findViewById(R.id.rdList);
         LinearLayoutManager lm = (LinearLayoutManager) list.getLayoutManager();
-        assertEquals(4, list.getAdapter().getItemCount());   // 3 planches + fin du chapitre
+        assertEquals(CreationReaderActivity.END, list.getAdapter().getItemViewType(3));   // 3 planches + fin du chapitre
 
         lm.scrollToPositionWithOffset(3, 0);   // la fin du chapitre 1 arrive : le chapitre 2 est accroché dessous
         Shots.idle(400);
@@ -473,7 +473,8 @@ public class CreationsTest {
         Shots.idle(300);
         c.get().findViewById(R.id.rdRhythm).performClick();   // serré, au même endroit
         Shots.idle(600);
-        assertEquals(3 + 1, list.getAdapter().getItemCount());
+        assertEquals("3 planches entières puis la fin", CreationReaderActivity.END, list.getAdapter().getItemViewType(3));
+        for (int i = 0; i < 3; i++) assertEquals(CreationReaderActivity.TILE, list.getAdapter().getItemViewType(i));
         for (int i = 0; i < 50 && !db.chapter(ch).started(); i++) Thread.sleep(40);
         int tile = db.chapter(ch).readItem;
         assertEquals("même tuile au sommet de l'écran", tile,

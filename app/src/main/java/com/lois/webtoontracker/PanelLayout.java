@@ -151,6 +151,9 @@ public final class PanelLayout {
             // une gouttière fine doit être franche : sinon c'est plutôt l'ombre d'un décor ou l'intérieur
             // d'une fenêtre sombre traversée par ses bords lumineux
             if ((b - a + 1) / scale < THIN && score[best] < THIN_LINE) continue;
+            // franchement sombre (ou claire) : pas un dégradé de ciel qui frôle le seuil
+            int mean = lineMean(lum, w, h, best, slope[best]);
+            if (mean > DARK - 10 && mean < BRIGHT + 8) continue;
             Cut c = new Cut(best / scale, slope[best], lineColor(px, w, h, best, slope[best]));
             if (c.min(fullW) <= 0 || c.max(fullW) >= fullH) continue;
             if (c.y - last < minSlice || fullH - c.y < minSlice) continue;   // pas de lamelle
@@ -357,6 +360,18 @@ public final class PanelLayout {
             }
             out[k] = cnt == 0 ? 0xFF000000 : rgb((int) (r / cnt), (int) (g / cnt), (int) (b / cnt));
         }
+    }
+
+    private static int lineMean(int[] lum, int w, int h, int y, float s) {
+        long sum = 0;
+        int n = 0;
+        for (int x = 0; x < w; x += 2) {
+            int yy = Math.round(y + s * (x - w / 2f));
+            if (yy < 0 || yy >= h) continue;
+            sum += lum[yy * w + x];
+            n++;
+        }
+        return n == 0 ? 128 : (int) (sum / n);
     }
 
     private static int lineColor(int[] px, int w, int h, int y, float s) {

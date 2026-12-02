@@ -70,9 +70,18 @@ public class PanelLayoutTest {
 
     @Test
     public void fullBleedPanelIsLeftWhole() throws Exception {
-        PanelLayout.Tile t = analyze(CreationFixtures.panel(dir, "d.jpg", 800, 1280, 4));
+        File f = CreationFixtures.panel(dir, "d.jpg", 800, 1280, 4);
+        PanelLayout.Tile t = analyze(f);
         assertTrue(t.cuts.isEmpty());
-        assertTrue("toits noirs en bas : gouttière basse", t.gutterBottom);
+        int[] size = new int[2];
+        int[] px = CreationFixtures.pixels(f, size);
+        StringBuilder rows = new StringBuilder();
+        for (int y = size[1] - 3; y < size[1]; y++) {
+            int dark = 0;
+            for (int x = 0; x < size[0]; x++) if (PanelLayout.luminance(px[y * size[0] + x]) < 50) dark++;
+            rows.append(y).append(':').append(dark * 100 / size[0]).append("% ");
+        }
+        assertTrue("toits noirs en bas : gouttière basse (" + rows + ")", t.gutterBottom);
     }
 
     @Test
